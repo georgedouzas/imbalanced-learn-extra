@@ -5,7 +5,6 @@
 # License: BSD 3 clause
 
 import math
-from collections import Counter
 from collections.abc import Callable
 from typing import Self
 
@@ -380,7 +379,7 @@ class GeometricSMOTE(BaseOverSampler):
                 cols = np.mod(samples_indices, points_neg.shape[1])
 
         # Case that the median std equals to zeros
-        if self.categorical_features is not None and math.isclose(self.median_std_, 0):
+        if self.categorical_features is not None and math.isclose(self.median_std_[pos_class_label], 0):
             X[:, self.continuous_features_.size :] = self.ohe_.transform(
                 X_init[:, self.categorical_features_],
             ).toarray()
@@ -452,41 +451,32 @@ class GeometricSMOTE(BaseOverSampler):
             )
         return X_new, y_new
 
-    def _encode_categorical(self: Self, X: NDArray, y: NDArray) -> NDArray:
-        """Encode categorical features."""
+    def _encode_categorical(self: Self, X: NDArray, y: NDArray, class_label: str | int | None = None) -> NDArray:
+        """Encode categorical features, scaled by the median standard deviation of the class when one is given."""
 
         if self.categorical_features is None:
             return X
 
-        # Compute the median of the standard deviation of the minority class
-        class_minority = Counter(y).most_common()[-1][0]
-
-        # Calcuate variance
+        # Encode continuous and categorical features
         X_continuous = check_array(X[:, self.continuous_features_], dtype=np.float64)
-        X_minority_continuous = X_continuous[np.flatnonzero(y == class_minority)]
-        var = X_minority_continuous.var(axis=0)
-        self.median_std_ = np.median(np.sqrt(var))
+        X_ohe_categorical = self.ohe_.transform(X[:, self.categorical_features_])
 
-        # OneHotEncoder
-        X_categorical = X[:, self.categorical_features_]
-        X_ohe_categorical = self.ohe_.transform(X_categorical)
-        X_ohe_categorical.data = (
-            np.ones_like(X_ohe_categorical.data, dtype=X_ohe_categorical.dtype) * self.median_std_ / 2
-        )
-        X_encoded = np.hstack([X_continuous, X_ohe_categorical.toarray()])
+        # Scale the one-hot entries so a category mismatch contributes the class median of the standard deviations
+        if class_label is not None:
+            var = X_continuous[np.flatnonzero(y == class_label)].var(axis=0)
+            self.median_std_[class_label] = np.median(np.sqrt(var))
+            X_ohe_categorical.data = np.full_like(
+                X_ohe_categorical.data,
+                self.median_std_[class_label] / np.sqrt(2),
+            )
 
-        return X_encoded
+        return np.hstack([X_continuous, X_ohe_categorical.toarray()])
 
     def _decode_categorical(self: Self, X_init: NDArray, X_resampled: NDArray) -> NDArray:
         """Reverses the encoding of the categorical features."""
 
         if self.categorical_features is None:
             return X_resampled.astype(X_init.dtype)
-
-        if math.isclose(self.median_std_, 0):
-            X_resampled[: X_init.shape[0], self.continuous_features_.size :] = self.ohe_.transform(
-                X_init[:, self.categorical_features_],
-            ).toarray()
 
         indices_reordered = np.argsort(
             np.hstack((self.continuous_features_, self.categorical_features_)),
@@ -509,6 +499,7 @@ class GeometricSMOTE(BaseOverSampler):
 
         # Preprocess categorical data
         X_init = X.copy()
+        self.median_std_: dict[str | int, float] = {}
         X = self._encode_categorical(X, y)
 
         # Copy data
@@ -519,7 +510,7 @@ class GeometricSMOTE(BaseOverSampler):
             # Apply G-SMOTE mechanism
             X_new, y_new, all_neighbors = self._make_geometric_samples(
                 X_init,
-                X,
+                self._encode_categorical(X_init, y, class_label),
                 y,
                 class_label,
                 n_samples,

@@ -4,13 +4,13 @@
 # License: BSD 3 clause
 
 from collections.abc import Callable
-from itertools import product
 from typing import Any, Self, cast
 
 import numpy as np
 import numpy.typing as npt
 from minisom import MiniSom
 from sklearn.base import BaseEstimator, ClusterMixin
+from sklearn.metrics.pairwise import euclidean_distances
 from sklearn.preprocessing import minmax_scale
 from sklearn.utils import check_array, check_random_state
 
@@ -25,42 +25,6 @@ def generate_labels_mapping(labels_coords: list[tuple[int, int]]) -> dict[tuple[
     labels_mapping = dict(zip(unique_labels, range(len(unique_labels)), strict=True))
 
     return labels_mapping
-
-
-def extract_topological_neighbors(
-    col: int,
-    row: int,
-    topology: str,
-    n_rows: int,
-    n_columns: int,
-    labels_coords_unique: list[tuple[int, int]],
-) -> list[tuple[int, int]]:
-    """Return the topological neighbors of a neuron."""
-
-    # Return common topological neighbors for the two grid types
-    topological_neighbors = [
-        (col - 1, row),
-        (col + 1, row),
-        (col, row - 1),
-        (col, row + 1),
-    ]
-
-    # Append extra topological neighbors for hexagonal grid type
-    if topology == 'hexagonal':
-        offset = (-1) ** row
-        topological_neighbors += [
-            (col - offset, row - offset),
-            (col - offset, row + offset),
-        ]
-
-    # Apply constraints
-    topological_neighbors = [
-        (col, row)
-        for col, row in topological_neighbors
-        if 0 <= col < n_columns and 0 <= row < n_rows and (col, row) in labels_coords_unique
-    ]
-
-    return topological_neighbors
 
 
 class SOM(BaseEstimator, ClusterMixin):
@@ -137,41 +101,16 @@ class SOM(BaseEstimator, ClusterMixin):
         labels_coords_unique: list[tuple[int, int]],
         labels_mapping: dict[tuple[int, int], int],
     ) -> npt.NDArray:
-        """Generate pairs of neighboring labels."""
-
-        # Generate grid topological neighbors
-        topological_neighbors = [
-            product(
-                [label_coords],
-                extract_topological_neighbors(
-                    *label_coords,
-                    self.topology,
-                    self.n_rows_,
-                    self.n_columns_,
-                    labels_coords_unique,
-                ),
-            )
-            for label_coords in labels_coords_unique
-        ]
-
-        # Flatten grid topological neighbors
-        topological_neighbors_flat = cast(
-            list[tuple[tuple[int, int], tuple[int, int]]],
-            [pair for pairs in topological_neighbors for pair in pairs],
+        """Generate the pairs of labels whose units are one unit apart in the map."""
+        xx, yy = self.algorithm_.get_euclidean_coordinates()
+        coords = np.array([(xx[unit], yy[unit]) for unit in labels_coords_unique]).reshape(-1, 2)
+        distances = euclidean_distances(coords)
+        units1, units2 = np.nonzero(np.triu(np.isclose(distances, 1.0), k=1))
+        neighbors = sorted(
+            (labels_mapping[labels_coords_unique[unit1]], labels_mapping[labels_coords_unique[unit2]])
+            for unit1, unit2 in zip(units1, units2, strict=True)
         )
-
-        # Generate cluster neighbors
-        all_neighbors = sorted(
-            {(labels_mapping[pair[0]], labels_mapping[pair[1]]) for pair in topological_neighbors_flat},
-        )
-
-        # Keep unique unordered pairs
-        neighbors = []
-        for pair in all_neighbors:
-            if pair not in neighbors and pair[::-1] not in neighbors:
-                neighbors.append(pair)
-
-        return np.array(neighbors)
+        return np.array(neighbors, dtype=int).reshape(-1, 2)
 
     def fit(self: Self, X: npt.ArrayLike, y: npt.ArrayLike | None = None, **fit_params: dict[str, Any]) -> Self:
         """Train the self-organizing map.

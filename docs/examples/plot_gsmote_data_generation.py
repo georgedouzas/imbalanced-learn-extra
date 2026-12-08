@@ -1,4 +1,4 @@
-"""# G-SMOTE data generation
+"""# G-SMOTE data generation.
 
 This example illustrates the Geometric SMOTE data generation mechanism and the usage of its hyperparameters.
 """

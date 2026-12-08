@@ -7,6 +7,7 @@
 import math
 from collections import Counter
 from collections.abc import Callable
+from typing import Self
 
 import numpy as np
 from imblearn.over_sampling.base import BaseOverSampler
@@ -19,7 +20,6 @@ from sklearn.neighbors import NearestNeighbors
 from sklearn.preprocessing import OneHotEncoder
 from sklearn.utils import check_array, check_random_state
 from sklearn.utils.validation import validate_data
-from typing_extensions import Self
 
 SELECTION_STRATEGIES = ('combined', 'majority', 'minority')
 
@@ -118,14 +118,6 @@ class GeometricSMOTE(BaseOverSampler):
     enhanced drop-in replacement for SMOTE. Read more in the [user_guide].
 
     Args:
-        categorical_features:
-            Specified which features are categorical. Can either be:
-
-                - array of indices specifying the categorical features.
-
-                - mask array of shape (n_features, ) and `bool` dtype for which
-                `True` indicates the categorical features.
-
         sampling_strategy:
             Sampling information to resample the data set.
 
@@ -151,15 +143,11 @@ class GeometricSMOTE(BaseOverSampler):
             correspond to the targeted classes. The values correspond to the
             desired number of samples for each class.
 
-        random_state:
-            Control the randomization of the algorithm.
-
-            - If `int`, it is the seed used by the random number
-            generator.
-            - If `np.random.RandomState` instance, it is the random number
-            generator.
-            - If `None`, the random number generator is the `RandomState`
-            instance used by `np.random`.
+        k_neighbors:
+            If `int`, number of nearest neighbours to use when synthetic
+            samples are constructed for the minority method. If object, an estimator
+            that inherits from `sklearn.neighbors.base.KNeighborsMixin` class that
+            will be used to find the k_neighbors.
 
         truncation_factor:
             The type of truncation. The values should be in the [-1.0, 1.0] range.
@@ -171,11 +159,23 @@ class GeometricSMOTE(BaseOverSampler):
             The type of Geometric SMOTE algorithm with the following options:
             `'combined'`, `'majority'`, `'minority'`.
 
-        k_neighbors:
-            If `int`, number of nearest neighbours to use when synthetic
-            samples are constructed for the minority method. If object, an estimator
-            that inherits from `sklearn.neighbors.base.KNeighborsMixin` class that
-            will be used to find the k_neighbors.
+        categorical_features:
+            Specified which features are categorical. Can either be:
+
+                - array of indices specifying the categorical features.
+
+                - mask array of shape (n_features, ) and `bool` dtype for which
+                `True` indicates the categorical features.
+
+        random_state:
+            Control the randomization of the algorithm.
+
+            - If `int`, it is the seed used by the random number
+            generator.
+            - If `np.random.RandomState` instance, it is the random number
+            generator.
+            - If `None`, the random number generator is the `RandomState`
+            instance used by `np.random`.
 
     Attributes:
         n_features_in_ : int
@@ -224,7 +224,6 @@ class GeometricSMOTE(BaseOverSampler):
         categorical_features: ArrayLike | None = None,
         random_state: np.random.RandomState | int | None = None,
     ) -> None:
-        """Initialize oversampler."""
         super().__init__(sampling_strategy=sampling_strategy)
         self.k_neighbors = k_neighbors
         self.truncation_factor = truncation_factor

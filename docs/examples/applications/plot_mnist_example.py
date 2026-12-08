@@ -1,4 +1,4 @@
-"""# MNIST Dataset oversampling
+"""# MNIST Dataset oversampling.
 
 The example makes use of openml's MNIST dataset.
 """
@@ -89,7 +89,8 @@ def fit_pipelines(X_train, y_train, X_test, y_test):
 # from the dataset, create a balanced hold-out set and use the function
 # `imblearn.datasets.make_imbalance` to make the dataset imbalanced.
 
-X, y = fetch_openml('mnist_784', version=1, return_X_y=True, parser='auto')
+# The liac-arff parser is used because the pandas one fails on MNIST's integer category labels with recent pandas.
+X, y = fetch_openml('mnist_784', version=1, return_X_y=True, parser='liac-arff', as_frame=True)
 selection = y.isin(['1', '7'])
 X, y = X[selection], y[selection]
 X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.1)

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import warnings
 from collections import Counter, OrderedDict
+from typing import Self
 
 import numpy as np
 from imblearn.over_sampling import RandomOverSampler
@@ -21,7 +22,6 @@ from sklearn.neighbors import NearestNeighbors
 from sklearn.preprocessing import label_binarize
 from sklearn.utils import check_random_state
 from sklearn.utils.multiclass import check_classification_targets
-from typing_extensions import Self
 
 from .. import InputData, InterDistribution, IntraDistribution, Labels, Targets
 from ..distribution import DensityDistributor
@@ -405,7 +405,7 @@ class ClusterOverSampler(BaseOverSampler):
                 Matrix containing the data which have to be sampled.
             y:
                 Corresponding label for each sample in X.
-            fit_params:
+            **fit_params:
                 Parameters passed to the fit method of the clusterer.
 
         Returns:

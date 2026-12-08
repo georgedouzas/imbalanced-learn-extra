@@ -15,8 +15,11 @@ turns proportions into counts per cluster with `round()` and corrects the total 
 
 ## Decisions
 
-- The distributor's `fit` takes the target classes, so the proportions it computes are for those classes only. This
-  keeps the class filter in one place.
+- `ClusterOverSampler` splits the samples of each class of `sampling_strategy_` over that class's clusters and cluster
+  pairs, so a class outside the strategy gets no sample. This keeps the class filter in one place and leaves the
+  public `fit` of the distributors, which users may subclass, unchanged.
+- The intra-cluster and inter-cluster samples of a class are apportioned together, so their sum is exact. The helpers
+  `extract_intra_data` and `extract_inter_data` take the resulting counts instead of proportions.
 - Largest-remainder apportionment replaces rounding and the offset, since it is exact and deterministic.
 - The no-op check happens before clustering, so balanced data costs nothing.
 

@@ -17,7 +17,8 @@ suite misses.
 
 ## What Changes
 
-- Pass the target classes of `sampling_strategy_` to the distributor, so only those classes get distributions.
+- Split the samples of each class of `sampling_strategy_` over its clusters and cluster pairs, so classes outside the
+  strategy get none.
 - Split the count of each class across clusters with the largest-remainder method, so the per-cluster counts sum to the
   requested count exactly.
 - Return the input unchanged when the strategy asks for no sample, and raise or warn only when samples were requested

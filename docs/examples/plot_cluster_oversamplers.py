@@ -1,4 +1,4 @@
-"""# Clustering-based over-sampling
+"""# Clustering-based over-sampling.
 
 This example illustrates the data generation process and the performance of various over-samplers when clustering-based
 over-sampling is used.

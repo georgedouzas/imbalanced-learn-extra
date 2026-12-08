@@ -5,13 +5,14 @@
 
 from __future__ import annotations
 
+from typing import Self
+
 import numpy as np
 from imblearn.over_sampling import SMOTE
 from sklearn.base import clone
 from sklearn.cluster import KMeans, MiniBatchKMeans
 from sklearn.neighbors import NearestNeighbors
 from sklearn.utils import check_scalar
-from typing_extensions import Self
 
 from .. import InputData, Targets
 from ..distribution._density import DensityDistributor

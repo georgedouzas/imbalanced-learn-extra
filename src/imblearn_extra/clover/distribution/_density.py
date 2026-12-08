@@ -8,12 +8,12 @@ from __future__ import annotations
 
 from collections import Counter
 from itertools import product
+from typing import Self
 from warnings import catch_warnings, filterwarnings
 
 import numpy as np
 from sklearn.metrics.pairwise import euclidean_distances
 from sklearn.utils import check_scalar
-from typing_extensions import Self
 
 from .. import InputData, Labels, Neighbors, Targets
 from .base import BaseDistributor

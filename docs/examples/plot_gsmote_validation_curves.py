@@ -1,4 +1,4 @@
-"""# G-SMOTE validation curves
+"""# G-SMOTE validation curves.
 
 In this example the impact of the Geometric SMOTE's hyperparameters is examined. The validation scores of a Geometric
 SMOTE-GBC classifier is presented for different values of the Geometric SMOTE's hyperparameters.

@@ -23,11 +23,14 @@ nav:
     - Changelog: overview/changelog.md
     - License: overview/license.md
   - API: api/
-  - Examples: generated/gallery
+  - Examples: generated/examples/
   - Development:
     - development/index.md
     - Contributing: development/contributing.md
-    - Code of Conduct: development/code_of_conduct.md
+
+# The example scripts and their README are read by docs/generate_examples.py, which writes the pages.
+exclude_docs: |
+  /examples/
 
 extra_css:
   - css/style.css
@@ -50,15 +53,11 @@ markdown_extensions:
 plugins:
   - search
   - autorefs
-  - gallery:
-      examples_dirs:
-        - docs/examples
-      gallery_dirs:
-        - docs/generated/gallery
   - markdown-exec
   - gen-files:
       scripts:
       - docs/generate_api.py
+      - docs/generate_examples.py
   - literate-nav:
       nav_file: SUMMARY.md
   - section-index

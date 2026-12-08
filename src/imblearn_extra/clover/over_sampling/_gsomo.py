@@ -7,12 +7,12 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from math import sqrt
+from typing import Self
 
 import numpy as np
 from sklearn.base import clone
 from sklearn.neighbors import NearestNeighbors
 from sklearn.utils import check_scalar
-from typing_extensions import Self
 
 from ...gsmote import GeometricSMOTE
 from .. import InputData, Targets

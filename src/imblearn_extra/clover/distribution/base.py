@@ -7,11 +7,11 @@
 from __future__ import annotations
 
 from collections import Counter
+from typing import Self
 
 import numpy as np
 from sklearn.base import BaseEstimator
 from sklearn.utils import check_array, check_X_y
-from typing_extensions import Self
 
 from .. import InputData, InterDistribution, IntraDistribution, Labels, Neighbors, Targets
 

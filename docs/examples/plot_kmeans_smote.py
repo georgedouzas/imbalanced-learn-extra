@@ -1,4 +1,4 @@
-"""# KMeans-SMOTE algorithm
+"""# KMeans-SMOTE algorithm.
 
 This example illustrates the data generation process and the performance of KMeans-SMOTE.
 """

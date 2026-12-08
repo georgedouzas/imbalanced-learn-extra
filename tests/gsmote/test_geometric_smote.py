@@ -62,17 +62,6 @@ def create_heterogeneous_unordered_data_mask():
     return X, y, [True, False, True]
 
 
-def create_heterogeneous_unordered_multiclass_data_indices():
-    """Create heterogeneous multiclass data with unordered features."""
-    rng = np.random.RandomState(42)
-    X = np.empty((50, 4), dtype=object)
-    X[:, [1, 2]] = rng.randn(50, 2)
-    X[:, 0] = rng.choice(['a', 'b', 'c'], size=50).astype(object)
-    X[:, 3] = rng.randint(3, size=50)
-    y = np.array([0] * 10 + [1] * 15 + [2] * 25)
-    return X, y, [0, 3]
-
-
 def create_sparse_data(fmt: str):
     """Create sparse data."""
     rng = np.random.RandomState(42)

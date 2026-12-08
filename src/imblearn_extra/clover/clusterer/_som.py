@@ -5,7 +5,7 @@
 
 from collections.abc import Callable
 from itertools import product
-from typing import Any, cast
+from typing import Any, Self, cast
 
 import numpy as np
 import numpy.typing as npt
@@ -13,7 +13,6 @@ from minisom import MiniSom
 from sklearn.base import BaseEstimator, ClusterMixin
 from sklearn.preprocessing import minmax_scale
 from sklearn.utils import check_array, check_random_state
-from typing_extensions import Self
 
 
 def generate_labels_mapping(labels_coords: list[tuple[int, int]]) -> dict[tuple[int, int], int]:
@@ -184,7 +183,7 @@ class SOM(BaseEstimator, ClusterMixin):
             y:
                 Ignored.
 
-            fit_params:
+            **fit_params:
                 Parameters to pass to train method of the MiniSom object.
 
                 The following parameters can be used:
@@ -282,7 +281,7 @@ class SOM(BaseEstimator, ClusterMixin):
             y:
                 Ignored.
 
-            fit_params:
+            **fit_params:
                 Parameters to pass to train method of the MiniSom object.
 
                 The following parameters can be used:

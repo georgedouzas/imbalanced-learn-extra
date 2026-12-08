@@ -1,6 +1,7 @@
 """Test the _cluster module."""
 
 from collections import Counter, OrderedDict
+from copy import deepcopy
 
 import numpy as np
 import pytest
@@ -391,3 +392,37 @@ def test_fit_resample_float_sampling_strategy(sampler):
     X_bin, y_bin = make_classification(random_state=RANDOM_STATE, n_samples=2000, weights=[0.8, 0.2], flip_y=0)
     _, y_res = _set_params(sampler, sampling_strategy=0.5).fit_resample(X_bin, y_bin)
     assert Counter(y_res) == {0: 1600, 1: 800}
+
+
+def test_fit_resample_unseeded_inner_estimators():
+    """Test that the sampler's random state alone makes the output reproducible."""
+    sampler = ClusterOverSampler(SMOTE(), KMeans(4, n_init='auto'), random_state=0)
+    X_res1, y_res1 = clone(sampler).fit_resample(X, y)
+    X_res2, y_res2 = clone(sampler).fit_resample(X, y)
+    np.testing.assert_array_equal(X_res1, X_res2)
+    np.testing.assert_array_equal(y_res1, y_res2)
+
+
+def test_fit_resample_independent_cluster_streams(monkeypatch):
+    """Test that every cluster job draws from its own random stream."""
+    first_draws = []
+    fit_resample = SMOTE._fit_resample
+
+    def _recording_fit_resample(self, X, y):
+        """Record the first draw of the oversampler's random state."""
+        first_draws.append(check_random_state(deepcopy(self.random_state)).randint(np.iinfo(np.int32).max))
+        return fit_resample(self, X, y)
+
+    monkeypatch.setattr(SMOTE, '_fit_resample', _recording_fit_resample)
+    KMeansSMOTE(kmeans_estimator=4, random_state=0).fit_resample(X, y)
+    assert len(first_draws) > 1
+    assert len(set(first_draws)) == len(first_draws)
+
+
+def test_fit_resample_n_jobs():
+    """Test that the output does not depend on the number of jobs."""
+    sampler = ClusterOverSampler(SMOTE(), KMeans(4, n_init='auto'), random_state=0)
+    X_res1, y_res1 = clone(sampler).set_params(n_jobs=1).fit_resample(X, y)
+    X_res2, y_res2 = clone(sampler).set_params(n_jobs=2).fit_resample(X, y)
+    np.testing.assert_array_equal(X_res1, X_res2)
+    np.testing.assert_array_equal(y_res1, y_res2)

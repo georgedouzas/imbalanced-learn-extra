@@ -12,9 +12,13 @@ from sklearn.exceptions import FitFailedWarning
 from sklearn.neighbors import NearestNeighbors
 from sklearn.utils import check_random_state
 
+from imblearn_extra.clover.clusterer import SOM
 from imblearn_extra.clover.distribution import DensityDistributor
 from imblearn_extra.clover.over_sampling import (
+    SOMO,
     ClusterOverSampler,
+    GeometricSOMO,
+    KMeansSMOTE,
     clone_modify,
     extract_inter_data,
     extract_intra_data,
@@ -32,6 +36,7 @@ X, y = make_classification(
     weights=[0.2, 0.5, 0.3],
     n_informative=5,
 )
+COUNTS = Counter(y)
 CLUSTERER = KMeans(n_clusters=5, n_init=1, random_state=RANDOM_STATE)
 OVERSAMPLERS = [
     RandomOverSampler(random_state=RANDOM_STATE),
@@ -44,7 +49,31 @@ CLUSTER_OVERSAMPLERS = [
     ClusterOverSampler(SMOTE(random_state=RANDOM_STATE), clusterer=CLUSTERER, random_state=RANDOM_STATE),
     ClusterOverSampler(BorderlineSMOTE(random_state=RANDOM_STATE), clusterer=CLUSTERER, random_state=RANDOM_STATE),
     ClusterOverSampler(SVMSMOTE(random_state=RANDOM_STATE), clusterer=CLUSTERER, random_state=RANDOM_STATE),
+    KMeansSMOTE(random_state=RANDOM_STATE),
+    SOMO(random_state=RANDOM_STATE),
+    GeometricSOMO(random_state=RANDOM_STATE),
 ]
+
+
+def _set_params(sampler, **params):
+    """Return a clone of the sampler with the parameters set under its own names."""
+    sampler = clone(sampler)
+    if type(sampler) is ClusterOverSampler:
+        if 'sampling_strategy' in params:
+            params['oversampler__sampling_strategy'] = params.pop('sampling_strategy')
+        return sampler.set_params(**params)
+    if 'clusterer' in params:
+        clusterer = params.pop('clusterer')
+        if isinstance(sampler, KMeansSMOTE):
+            params['kmeans_estimator'] = clusterer
+        else:
+            params['som_estimator'] = SOM(n_columns=clusterer.n_clusters, n_rows=1, random_state=RANDOM_STATE)
+    if 'distributor' in params:
+        distributor = params.pop('distributor')
+        if not isinstance(sampler, SOMO):
+            params['imbalance_ratio_threshold'] = distributor.filtering_threshold
+            params['distances_exponent'] = distributor.distances_exponent
+    return sampler.set_params(**params)
 
 
 def test_modify_nn_object():
@@ -123,9 +152,8 @@ def test_extract_intra_data():
     X = np.array([1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0]).reshape(-1, 1)
     y = np.array([0, 0, 0, 0, 1, 2, 2, 2, 0])
     cluster_labels = np.array([0, 0, 0, 1, 1, 1, 2, 2, 2])
-    intra_distribution = {(1, 1): 1.0, (1, 2): 0.8, (2, 2): 0.2}
-    sampling_strategy = OrderedDict({1: 4, 2: 2})
-    clusters_data = extract_intra_data(X, y, cluster_labels, intra_distribution, sampling_strategy)
+    intra_counts = {(1, 1): 4, (1, 2): 2, (2, 2): 0}
+    clusters_data = extract_intra_data(X, y, cluster_labels, intra_counts)
     cluster_sampling_strategies, Xs, ys = zip(*clusters_data, strict=True)
     assert cluster_sampling_strategies == ({1: 4}, {2: 2})
     assert [X.tolist() for X in Xs] == [[[4.0], [5.0]], [[4.0], [6.0]]]
@@ -140,14 +168,13 @@ def test_extract_inter_data():
     X = np.array([1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0, 12.0]).reshape(-1, 1)
     y = np.array([1, 0, 0, 0, 1, 2, 2, 2, 0, 0, 1, 0])
     cluster_labels = np.array([0, 0, 0, 1, 1, 1, 2, 2, 2, 2, 2, 2])
-    inter_distribution = {
-        ((0, 1), (1, 1)): 0.5,
-        ((1, 1), (2, 1)): 0.5,
-        ((1, 2), (2, 2)): 1.0,
+    inter_counts = {
+        ((0, 1), (1, 1)): 2,
+        ((1, 1), (2, 1)): 2,
+        ((1, 2), (2, 2)): 3,
     }
-    sampling_strategy = OrderedDict({1: 3, 2: 3})
     random_state = check_random_state(RANDOM_STATE)
-    clusters_data = extract_inter_data(X, y, cluster_labels, inter_distribution, sampling_strategy, random_state)
+    clusters_data = extract_inter_data(X, y, cluster_labels, inter_counts, random_state)
     cluster_sampling_strategies, Xs, ys = zip(*clusters_data, strict=True)
     assert cluster_sampling_strategies == (
         {1: 1},
@@ -261,8 +288,8 @@ def test_raise_error_fit_resample(oversampler):
 
     No samples are generated case.
     """
-    oversampler = clone(oversampler)
-    oversampler.set_params(
+    oversampler = _set_params(
+        oversampler,
         clusterer=CLUSTERER.set_params(n_clusters=2),
         distributor=DensityDistributor(filtering_threshold=0.1),
     )
@@ -279,8 +306,8 @@ def test_display_warning_fit_resample(oversampler):
 
     No samples are generated case.
     """
-    oversampler = clone(oversampler)
-    oversampler.set_params(
+    oversampler = _set_params(
+        oversampler,
         clusterer=CLUSTERER.set_params(n_clusters=2),
         distributor=DensityDistributor(filtering_threshold=0.1),
         raise_error=False,
@@ -325,3 +352,42 @@ def test_two_majority_classes(oversampler):
     y = np.array([label_mapper[i] for i in y])
 
     oversampler.fit_resample(X, y)
+
+
+@pytest.mark.parametrize('sampler', CLUSTER_OVERSAMPLERS)
+@pytest.mark.parametrize(
+    ('sampling_strategy', 'targets'),
+    [
+        ('minority', {0: max(COUNTS.values())}),
+        ({0: 1500}, {0: 1500}),
+        ({0: 1200, 2: 2000}, {0: 1200, 2: 2000}),
+    ],
+)
+def test_fit_resample_partial_sampling_strategy(sampler, sampling_strategy, targets):
+    """Test that only the classes of the sampling strategy grow, to the exact counts."""
+    _, y_res = _set_params(sampler, sampling_strategy=sampling_strategy).fit_resample(X, y)
+    assert Counter(y_res) == {**COUNTS, **targets}
+
+
+@pytest.mark.parametrize('sampler', CLUSTER_OVERSAMPLERS)
+def test_fit_resample_exact_counts(sampler):
+    """Test that every class reaches exactly the majority count."""
+    _, y_res = clone(sampler).fit_resample(X, y)
+    assert set(Counter(y_res).values()) == {max(COUNTS.values())}
+
+
+@pytest.mark.parametrize('sampler', CLUSTER_OVERSAMPLERS)
+def test_fit_resample_balanced_input(sampler):
+    """Test that balanced input is returned unchanged."""
+    X_bal, y_bal = make_classification(random_state=RANDOM_STATE, n_samples=200, weights=[0.5, 0.5], flip_y=0)
+    X_res, y_res = clone(sampler).fit_resample(X_bal, y_bal)
+    np.testing.assert_array_equal(X_res, X_bal)
+    np.testing.assert_array_equal(y_res, y_bal)
+
+
+@pytest.mark.parametrize('sampler', CLUSTER_OVERSAMPLERS)
+def test_fit_resample_float_sampling_strategy(sampler):
+    """Test that a float strategy brings the minority class to the exact ratio on binary data."""
+    X_bin, y_bin = make_classification(random_state=RANDOM_STATE, n_samples=2000, weights=[0.8, 0.2], flip_y=0)
+    _, y_res = _set_params(sampler, sampling_strategy=0.5).fit_resample(X_bin, y_bin)
+    assert Counter(y_res) == {0: 1600, 1: 800}

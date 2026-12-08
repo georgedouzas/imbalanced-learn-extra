@@ -23,7 +23,7 @@ from sklearn.preprocessing import label_binarize
 from sklearn.utils import check_random_state
 from sklearn.utils.multiclass import check_classification_targets
 
-from .. import InputData, InterDistribution, IntraDistribution, Labels, Targets
+from .. import InputData, InterDistribution, IntraDistribution, Labels, MultiLabel, Targets
 from ..distribution import DensityDistributor
 from ..distribution.base import BaseDistributor
 
@@ -87,12 +87,42 @@ def clone_modify(oversampler: BaseOverSampler, class_label: int, y_in_cluster: T
     return oversampler
 
 
+def _apportion(total: int, weights: list[float]) -> list[int]:
+    """Split a number of samples by weights so the parts sum to it exactly."""
+    quotas = [total * weight for weight in weights]
+    counts = [int(np.floor(quota)) for quota in quotas]
+    remaining = total - sum(counts)
+    by_remainder = sorted(range(len(quotas)), key=lambda index: counts[index] - quotas[index])
+    for index in by_remainder[:remaining]:
+        counts[index] += 1
+    return counts
+
+
+def _apportion_samples(
+    intra_distribution: IntraDistribution,
+    inter_distribution: InterDistribution,
+    sampling_strategy: OrderedDict[int, int],
+) -> tuple[dict[MultiLabel, int], dict[tuple[MultiLabel, MultiLabel], int]]:
+    """Split the samples of each class of the sampling strategy across clusters and cluster pairs."""
+    intra_counts: dict[MultiLabel, int] = {}
+    inter_counts: dict[tuple[MultiLabel, MultiLabel], int] = {}
+    for class_label, n_samples in sampling_strategy.items():
+        intra_keys = [multi_label for multi_label in intra_distribution if multi_label[1] == class_label]
+        inter_keys = [multi_labels for multi_labels in inter_distribution if multi_labels[0][1] == class_label]
+        if n_samples == 0 or not intra_keys + inter_keys:
+            continue
+        weights = [intra_distribution[key] for key in intra_keys] + [inter_distribution[key] for key in inter_keys]
+        counts = _apportion(n_samples, weights)
+        intra_counts.update(zip(intra_keys, counts[: len(intra_keys)], strict=True))
+        inter_counts.update(zip(inter_keys, counts[len(intra_keys) :], strict=True))
+    return intra_counts, inter_counts
+
+
 def extract_intra_data(
     X: InputData,
     y: Targets,
     cluster_labels: Labels,
-    intra_distribution: IntraDistribution,
-    sampling_strategy: OrderedDict[int, int],
+    intra_counts: dict[MultiLabel, int],
 ) -> list[tuple[dict[int, int], InputData, Targets]]:
     """Extract data for each filtered cluster.
 
@@ -103,43 +133,19 @@ def extract_intra_data(
             The targets.
         cluster_labels:
             The cluster labels.
-        intra_distribution:
-            The intra-clusters distributions.
-        sampling_strategy:
-            The sampling strategy to follow.
+        intra_counts:
+            The number of samples to generate inside each cluster, by cluster and class label.
 
     Returns:
         The intra-clusters data.
     """
     majority_class_label = Counter(y).most_common()[0][0]
-
-    # Get offsets
-    selected_multi_labels = []
-    classes_labels = {class_label for _, class_label in intra_distribution}
-    distribution_value_tie = 0.5
-    for selected_class_label in classes_labels:
-        intra_distribution_class_label = {
-            (cluster_label, class_label): proportion
-            for (cluster_label, class_label), proportion in intra_distribution.items()
-            if class_label == selected_class_label
-        }
-        selected_multi_label = max(
-            intra_distribution_class_label,
-            key=lambda multi_label: intra_distribution_class_label[multi_label],
-        )
-        if intra_distribution_class_label[selected_multi_label] <= distribution_value_tie:
-            selected_multi_labels.append(selected_multi_label)
-
-    # Get clusters data
     clusters_data = []
-    for (cluster_label, class_label), proportion in intra_distribution.items():
+    for (cluster_label, class_label), n_minority_samples in intra_counts.items():
+        if n_minority_samples == 0:
+            continue
         mask = (cluster_labels == cluster_label) & (np.isin(y, [majority_class_label, class_label]))
-        offset = int((cluster_label, class_label) in selected_multi_labels)
-        n_minority_samples = round(sampling_strategy[class_label] * proportion) + offset
-        X_in_cluster, y_in_cluster = X[mask], y[mask]
-        cluster_sampling_strategy = {class_label: n_minority_samples}
-        if n_minority_samples > 0:
-            clusters_data.append((cluster_sampling_strategy, X_in_cluster, y_in_cluster))
+        clusters_data.append(({class_label: n_minority_samples}, X[mask], y[mask]))
     return clusters_data
 
 
@@ -147,8 +153,7 @@ def extract_inter_data(
     X: InputData,
     y: Targets,
     cluster_labels: Labels,
-    inter_distribution: InterDistribution,
-    sampling_strategy: OrderedDict[int, int],
+    inter_counts: dict[tuple[MultiLabel, MultiLabel], int],
     random_state: np.random.RandomState,
 ) -> list[tuple[dict[int, int], InputData, Targets]]:
     """Extract data between filtered clusters.
@@ -160,10 +165,8 @@ def extract_inter_data(
             The targets.
         cluster_labels:
             The cluster labels.
-        inter_distribution:
-            The inter-clusters distributions.
-        sampling_strategy:
-            The sampling strategy to follow.
+        inter_counts:
+            The number of samples to generate between each pair of clusters, by cluster and class labels.
         random_state:
             Control the randomization of the algorithm.
 
@@ -174,8 +177,8 @@ def extract_inter_data(
     clusters_data = []
     for (
         ((cluster_label1, class_label1), (cluster_label2, class_label2)),
-        proportion,
-    ) in inter_distribution.items():
+        n_minority_samples,
+    ) in inter_counts.items():
         mask1 = (cluster_labels == cluster_label1) & (np.isin(y, [majority_class_label, class_label1]))
         mask2 = (cluster_labels == cluster_label2) & (np.isin(y, [majority_class_label, class_label2]))
         X1, X2, y1, y2 = X[mask1], X[mask2], y[mask1], y[mask2]
@@ -183,7 +186,6 @@ def extract_inter_data(
             (y1 == majority_class_label),
             (y2 == majority_class_label),
         )
-        n_minority_samples = round(sampling_strategy[class_label1] * proportion)
         for _ in range(n_minority_samples):
             ind1, ind2 = (
                 random_state.randint(0, (~majority_mask1).sum()),
@@ -418,9 +420,11 @@ class ClusterOverSampler(BaseOverSampler):
         arrays_transformer = ArraysTransformer(X, y)
         X, y, binarize_y = self._check_X_y(X, y)
 
-        self._check(X, y)._fit(X, y, **fit_params)
-
-        output = self._fit_resample(X, y)
+        self._check(X, y)
+        if not any(self.sampling_strategy_.values()):
+            output = (X, y)
+        else:
+            output = self._fit(X, y, **fit_params)._fit_resample(X, y)
 
         y_ = label_binarize(y=output[1], classes=np.unique(y)) if binarize_y else output[1]
 
@@ -446,28 +450,26 @@ class ClusterOverSampler(BaseOverSampler):
             return X, y
         return None
 
-    def _intra_sample(self: Self, X: InputData, y: Targets) -> tuple[InputData, Targets] | None:
-        clusters_data = extract_intra_data(
-            X,
-            y,
-            self.labels_,
-            self.distributor_.intra_distribution_,
-            self.sampling_strategy_,
-        )
+    def _intra_sample(
+        self: Self,
+        X: InputData,
+        y: Targets,
+        intra_counts: dict[MultiLabel, int],
+    ) -> tuple[InputData, Targets] | None:
+        clusters_data = extract_intra_data(X, y, self.labels_, intra_counts)
         return self._cluster_sample(clusters_data, X, y)
 
-    def _inter_sample(self: Self, X: InputData, y: Targets) -> tuple[InputData, Targets] | None:
-        clusters_data = extract_inter_data(
-            X,
-            y,
-            self.labels_,
-            self.distributor_.inter_distribution_,
-            self.sampling_strategy_,
-            self.random_state_,
-        )
+    def _inter_sample(
+        self: Self,
+        X: InputData,
+        y: Targets,
+        inter_counts: dict[tuple[MultiLabel, MultiLabel], int],
+    ) -> tuple[InputData, Targets] | None:
+        clusters_data = extract_inter_data(X, y, self.labels_, inter_counts, self.random_state_)
         return self._cluster_sample(clusters_data, X, y)
 
     def _check_estimators(self: Self, X: InputData, y: Targets) -> Self:
+
         # Check transformer and oversampler
         if isinstance(self.oversampler, Pipeline):
             if self.oversampler.steps[:-1]:
@@ -500,6 +502,7 @@ class ClusterOverSampler(BaseOverSampler):
         return self
 
     def _check(self: Self, X: InputData, y: Targets) -> Self:
+
         # Check random state
         self.random_state_ = check_random_state(self.random_state)
 
@@ -512,6 +515,7 @@ class ClusterOverSampler(BaseOverSampler):
         return self
 
     def _fit(self: Self, X: InputData, y: Targets, **fit_params: dict[str, str]) -> Self:
+
         # Fit clusterer
         if self.clusterer_ is not None:
             self.clusterer_.fit(X, y, **fit_params)
@@ -523,18 +527,6 @@ class ClusterOverSampler(BaseOverSampler):
         # fit distributor
         self.distributor_.fit(X, y, labels=self.labels_, neighbors=self.neighbors_)
 
-        # Case when no samples are generated
-        if not self.distributor_.intra_distribution_ and not self.distributor_.inter_distribution_:
-            msg = 'No samples were generated. Try to modify the parameters of the clusterer or distributor.'
-
-            # Raise error
-            if self.raise_error:
-                raise ValueError(msg)
-
-            # Display warning
-            else:
-                warnings.warn(msg, FitFailedWarning, stacklevel=1)
-
         return self
 
     def _fit_resample(
@@ -543,8 +535,23 @@ class ClusterOverSampler(BaseOverSampler):
         y: Targets,
         **fit_params: dict[str, str],
     ) -> tuple[InputData, Targets]:
+
+        # Split the samples of each class across clusters and cluster pairs
+        intra_counts, inter_counts = _apportion_samples(
+            self.distributor_.intra_distribution_,
+            self.distributor_.inter_distribution_,
+            self.sampling_strategy_,
+        )
+
+        # Case when no samples are generated
+        if not any(intra_counts.values()) and not any(inter_counts.values()):
+            msg = 'No samples were generated. Try to modify the parameters of the clusterer or distributor.'
+            if self.raise_error:
+                raise ValueError(msg)
+            warnings.warn(msg, FitFailedWarning, stacklevel=1)
+
         # Intracluster oversampling
-        data_intra = self._intra_sample(X, y)
+        data_intra = self._intra_sample(X, y, intra_counts)
         if data_intra is not None:
             X_intra_new, y_intra_new = data_intra
         else:
@@ -552,7 +559,7 @@ class ClusterOverSampler(BaseOverSampler):
         intra_count: Counter = Counter(y_intra_new)
 
         # Intercluster oversampling
-        data_inter = self._inter_sample(X, y)
+        data_inter = self._inter_sample(X, y, inter_counts)
         if data_inter is not None:
             X_inter_new, y_inter_new = data_inter
         else:

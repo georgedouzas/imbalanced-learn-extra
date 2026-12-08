@@ -1,12 +1,27 @@
 """Test the _som module."""
 
 import numpy as np
+import pytest
 from sklearn.datasets import make_classification
 
-from imblearn_extra.clover.clusterer import SOM, extract_topological_neighbors, generate_labels_mapping
+from imblearn_extra.clover.clusterer import SOM, generate_labels_mapping
 
+GRIDS = [(4, 4), (3, 6), (6, 3), (2, 5)]
 RANDOM_STATE = 5
 X, _ = make_classification(random_state=RANDOM_STATE, n_samples=1000)
+X_UNIFORM = np.random.RandomState(RANDOM_STATE).uniform(size=(2000, 2))
+
+
+def _unit_distance_pairs(som):
+    """Return the cluster pairs whose units are one unit apart in MiniSom's coordinates."""
+    xx, yy = som.algorithm_.get_euclidean_coordinates()
+    units = sorted(som.labels_mapping_)
+    return {
+        (som.labels_mapping_[unit1], som.labels_mapping_[unit2])
+        for index, unit1 in enumerate(units)
+        for unit2 in units[index + 1 :]
+        if np.isclose(np.hypot(xx[unit1] - xx[unit2], yy[unit1] - yy[unit2]), 1.0)
+    }
 
 
 def test_generate_labels_mapping():
@@ -14,38 +29,6 @@ def test_generate_labels_mapping():
     grid_labels = [(1, 1), (0, 0), (0, 1), (1, 0), (1, 1), (1, 0), (0, 1)]
     labels_mapping = {(0, 0): 0, (0, 1): 1, (1, 0): 2, (1, 1): 3}
     assert generate_labels_mapping(grid_labels) == labels_mapping
-
-
-def test_extract_topological_neighbors_rectangular():
-    """Test the topological neighbors of a neuron for rectangular grid type."""
-    som = SOM(random_state=RANDOM_STATE).fit(X)
-    labels_coords_unique = list({(int(i), int(j)) for i, j in [som.algorithm_.winner(x) for x in X]})
-    assert extract_topological_neighbors(0, 0, som.topology, som.n_rows_, som.n_columns_, labels_coords_unique) == [
-        (1, 0),
-        (0, 1),
-    ]
-    assert extract_topological_neighbors(1, 1, som.topology, som.n_rows_, som.n_columns_, labels_coords_unique) == [
-        (0, 1),
-        (2, 1),
-        (1, 0),
-    ]
-
-
-def test_extract_topological_neighbors_hexagonal():
-    """Test the topological neighbors of a neuron for hexagonal grid type."""
-    som = SOM(random_state=RANDOM_STATE, topology='hexagonal').fit(X)
-    labels_coords_unique = list({(int(i), int(j)) for i, j in [som.algorithm_.winner(x) for x in X]})
-    assert extract_topological_neighbors(0, 0, som.topology, som.n_rows_, som.n_columns_, labels_coords_unique) == [
-        (1, 0),
-        (0, 1),
-    ]
-    assert extract_topological_neighbors(1, 1, som.topology, som.n_rows_, som.n_columns_, labels_coords_unique) == [
-        (0, 1),
-        (2, 1),
-        (1, 0),
-        (2, 2),
-        (2, 0),
-    ]
 
 
 def test_no_fit():
@@ -72,3 +55,20 @@ def test_fit():
     assert hasattr(som, 'neighbors_')
     assert hasattr(som, 'algorithm_')
     assert hasattr(som, 'labels_mapping_')
+
+
+@pytest.mark.parametrize('topology', ['rectangular', 'hexagonal'])
+@pytest.mark.parametrize(('n_rows', 'n_columns'), GRIDS)
+def test_fit_neighbors_unit_distance(topology, n_rows, n_columns):
+    """Test that the neighbors are exactly the clusters whose units are one unit apart."""
+    som = SOM(n_rows=n_rows, n_columns=n_columns, topology=topology, random_state=RANDOM_STATE).fit(X)
+    assert {tuple(pair) for pair in som.neighbors_.tolist()} == _unit_distance_pairs(som)
+
+
+@pytest.mark.parametrize(('topology', 'n_pairs'), [('rectangular', 27), ('hexagonal', 37)])
+def test_fit_neighbors_full_grid(topology, n_pairs):
+    """Test the number of adjacent pairs of a fully occupied 3 by 6 grid."""
+    n_rows, n_columns = 3, 6
+    som = SOM(n_rows=n_rows, n_columns=n_columns, topology=topology, random_state=RANDOM_STATE).fit(X_UNIFORM)
+    assert len(som.labels_mapping_) == n_rows * n_columns
+    assert len(som.neighbors_) == n_pairs

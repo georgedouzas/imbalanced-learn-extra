@@ -4,9 +4,11 @@ from collections import Counter
 
 import numpy as np
 import pytest
+from imblearn.over_sampling import SMOTENC
 from numpy.linalg import norm
 from scipy import sparse
 from sklearn.datasets import make_classification
+from sklearn.neighbors import NearestNeighbors
 from sklearn.utils import check_random_state
 
 from imblearn_extra.gsmote import SELECTION_STRATEGIES, GeometricSMOTE, make_geometric_sample
@@ -60,6 +62,27 @@ def create_heterogeneous_unordered_data_mask():
     X[:, 3] = rng.randint(3, size=30)
     y = np.array([0] * 10 + [1] * 20)
     return X, y, [True, False, True]
+
+
+def create_heterogeneous_multiclass_null_median_data():
+    """Create heterogeneous three-class data whose minority class has constant numeric features."""
+    rng = np.random.RandomState(42)
+    X = np.empty((45, 4), dtype=object)
+    X[:, :2] = rng.randn(45, 2)
+    X[:, 2] = rng.choice(['a', 'b', 'c'], size=45).astype(object)
+    X[:, 3] = rng.randint(3, size=45)
+    y = np.array([0] * 10 + [1] * 15 + [2] * 20)
+    X[y == 0, :2] = 1.0
+    return X, y, [2, 3]
+
+
+class RecordingNearestNeighbors(NearestNeighbors):
+    """Nearest neighbors that record the data they are fitted on."""
+
+    def fit(self, X, y=None):
+        """Record the data and fit."""
+        self.fitted_data_ = X.toarray() if sparse.issparse(X) else np.asarray(X, dtype=np.float64)
+        return super().fit(X, y)
 
 
 def create_sparse_data(fmt: str):
@@ -360,3 +383,35 @@ def test_null_median_std_fit_resample():
     )
     X_res, _ = gsmote.fit_resample(X, y)
     assert X_res[-1, -1] == 'C'
+
+
+def test_fit_resample_per_class_median():
+    """Test that each resampled class uses the median standard deviation of its own numeric features."""
+    X, y, categorical_features = create_heterogeneous_multiclass_null_median_data()
+    gsmote = GeometricSMOTE(categorical_features=categorical_features, random_state=0)
+    smotenc = SMOTENC(categorical_features=categorical_features, random_state=0)
+    _, y_res = gsmote.fit_resample(X, y)
+    smotenc.fit_resample(X, y)
+    assert gsmote.median_std_ == pytest.approx(smotenc.median_std_)
+    assert set(Counter(y_res).values()) == {20}
+
+
+def test_fit_resample_smotenc_encoding():
+    """Test that the scaled one-hot values agree with SMOTENC."""
+    X, y, categorical_features = create_heterogeneous_ordered_data_indices()
+    gsmote = GeometricSMOTE(
+        k_neighbors=RecordingNearestNeighbors(n_neighbors=6),
+        truncation_factor=1.0,
+        deformation_factor=0.0,
+        selection_strategy='minority',
+        categorical_features=categorical_features,
+        random_state=0,
+    )
+    smotenc = SMOTENC(
+        k_neighbors=RecordingNearestNeighbors(n_neighbors=6),
+        categorical_features=categorical_features,
+        random_state=0,
+    )
+    gsmote.fit_resample(X, y)
+    smotenc.fit_resample(X, y)
+    np.testing.assert_allclose(gsmote.nns_pos_.fitted_data_, smotenc.nn_k_.fitted_data_)

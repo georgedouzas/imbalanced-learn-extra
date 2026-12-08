@@ -15,7 +15,7 @@ import numpy as np
 from sklearn.metrics.pairwise import euclidean_distances
 from sklearn.utils import check_scalar
 
-from .. import InputData, Labels, Neighbors, Targets
+from .. import InputData, Labels, MultiLabel, Neighbors, Targets
 from .base import BaseDistributor
 
 
@@ -262,6 +262,15 @@ class DensityDistributor(BaseDistributor):
             }
         return self
 
+    def _filtered_neighbors(self: Self) -> list[tuple[MultiLabel, MultiLabel]]:
+        """Return the neighboring cluster pairs that are filtered for a common class."""
+        class_labels = {class_label for _, class_label in self.filtered_clusters_}
+        return [
+            ((pair[0], class_label), (pair[1], class_label))
+            for pair, class_label in product(self.neighbors_, class_labels)
+            if (pair[0], class_label) in self.filtered_clusters_ and (pair[1], class_label) in self.filtered_clusters_
+        ]
+
     def _intra_distribute(
         self: Self,
         X: InputData,
@@ -286,9 +295,14 @@ class DensityDistributor(BaseDistributor):
         for (_, class_label), weight in weights.items():
             normalization_factors[class_label] += weight
 
-        # Intra distribution
+        # Intra distribution, with the whole share for classes without adjacent filtered clusters
+        paired_class_labels = {multi_labels[0][1] for multi_labels in self._filtered_neighbors()}
         self.intra_distribution_ = {
-            multi_label: (self.distribution_ratio_ * weight / normalization_factors[multi_label[1]])
+            multi_label: (
+                (self.distribution_ratio_ if multi_label[1] in paired_class_labels else 1.0)
+                * weight
+                / normalization_factors[multi_label[1]]
+            )
             for multi_label, weight in weights.items()
         }
 
@@ -307,13 +321,8 @@ class DensityDistributor(BaseDistributor):
         """
 
         # Identify filtered neighboring clusters
-        filtered_neighbors = []
+        filtered_neighbors = self._filtered_neighbors()
         class_labels = {class_label for _, class_label in self.filtered_clusters_}
-        for pair, class_label in product(self.neighbors_, class_labels):
-            multi_label0 = (pair[0], class_label)
-            multi_label1 = (pair[1], class_label)
-            if multi_label0 in self.filtered_clusters_ and multi_label1 in self.filtered_clusters_:
-                filtered_neighbors.append((multi_label0, multi_label1))
 
         # Calculate inter-cluster density
         inter_clusters_density = {

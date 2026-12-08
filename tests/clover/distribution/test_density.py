@@ -345,3 +345,14 @@ def test_fit_multiclass_intra_inter_partial_tie():
     np.testing.assert_almost_equal(distributor.intra_distribution_[(1, 2)], 1.0 / 4.0)
     np.testing.assert_almost_equal(distributor.intra_distribution_[(4, 2)], 1.0 / 4.0)
     np.testing.assert_almost_equal(distributor.inter_distribution_[((1, 2), (4, 2))], 0.5)
+
+
+@pytest.mark.parametrize('distribution_ratio', [0.0, 0.5])
+def test_fit_no_adjacent_filtered_clusters(distribution_ratio):
+    """Test that a class without adjacent filtered clusters puts its whole share inside its clusters."""
+    neighbors = np.array([(0, 1), (1, 3)])
+    distributor = clone(DISTRIBUTOR).set_params(distribution_ratio=distribution_ratio).fit(X, y_bin, LABELS, neighbors)
+    np.testing.assert_almost_equal(distributor.intra_distribution_[(0, 1)], 9.0 / 25.0)
+    np.testing.assert_almost_equal(distributor.intra_distribution_[(2, 1)], 8.0 / 25.0)
+    np.testing.assert_almost_equal(distributor.intra_distribution_[(4, 1)], 8.0 / 25.0)
+    assert distributor.inter_distribution_ == {}

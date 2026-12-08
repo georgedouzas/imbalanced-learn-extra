@@ -173,3 +173,10 @@ def test_fit_resample():
     # Assert distributor is fitted
     assert hasattr(somo.distributor_, 'intra_distribution_')
     assert hasattr(somo.distributor_, 'inter_distribution_')
+
+
+def test_fit_resample_binary_default():
+    """Test that the default SOMO balances a plain imbalanced binary dataset."""
+    X_bin, y_bin = make_classification(500, weights=[0.9, 0.1], random_state=0)
+    _, y_res = SOMO(random_state=0).fit_resample(X_bin, y_bin)
+    assert len(set(Counter(y_res).values())) == 1

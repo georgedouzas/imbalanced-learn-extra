@@ -1,0 +1,20 @@
+## 1. Training dynamics
+
+- [ ] 1.1 Add the private module `src/imblearn_extra/curation/_dynamics.py` that collects per-checkpoint class probabilities from `staged_predict_proba` or `partial_fit`
+- [ ] 1.2 Compute confidence and aleatoric uncertainty and test them against hand-computed values
+
+## 2. Meta-sampler
+
+- [ ] 2.1 Add `CuratedOverSampler` with `oversampler`, `estimator`, `confidence_threshold`, `uncertainty_threshold`, `max_rounds`, and `random_state`
+- [ ] 2.2 Implement the refill loop and the warning when `max_rounds` stops it
+- [ ] 2.3 Add the named errors for an unsupported estimator and for a sampler that does not append, in the errors module
+
+## 3. Verification
+
+- [ ] 3.1 Run the estimator checks and test every scenario of the spec
+- [ ] 3.2 Test it wrapping `GeometricSMOTE`, `KMeansSMOTE`, and imbalanced-learn's `SMOTE`
+
+## 4. Documentation
+
+- [ ] 4.1 Add an example with label noise showing the kept and discarded samples and the effect on a k-NN classifier
+- [ ] 4.2 Add the paper to the citations and a changelog entry

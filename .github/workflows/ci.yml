@@ -104,6 +104,33 @@ jobs:
     - name: Run the test suite
       run: pdm tests
 
+  tests-lowest:
+
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v7
+
+    - name: Set up PDM
+      uses: pdm-project/setup-pdm@v4
+      with:
+        python-version: '3.11'
+        cache: true
+        cache-dependency-path: pyproject.toml
+
+    - name: Set up uv
+      uses: astral-sh/setup-uv@v10.3.3
+
+    - name: Lock the lowest direct versions of the dependencies
+      run: pdm lock --strategy direct_minimal_versions --python "==3.11.*" -dG tests --lockfile pdm.lowest.lock
+
+    - name: Install the lowest direct versions of the dependencies
+      run: pdm install --lockfile pdm.lowest.lock -dG tests
+
+    - name: Run the test suite
+      run: pdm run pytest -n auto tests
+
   doc:
 
     if: ${{ github.ref != 'refs/heads/main' }}

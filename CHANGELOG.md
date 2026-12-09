@@ -6,19 +6,42 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/)
 and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.html).
 
 <!-- insertion marker -->
+## [0.2.11](https://github.com/georgedouzas/imbalanced-learn-extra/releases/tag/0.2.11) - 2026-12-09
+
+<small>[Compare with 0.2.10](https://github.com/georgedouzas/imbalanced-learn-extra/compare/0.2.10...0.2.11)</small>
+
+### Bug Fixes
+
+- Raise the dependency floors to the oldest working versions and test them in CI ([585d515](https://github.com/georgedouzas/imbalanced-learn-extra/commit/585d515e7e6a438c02d0797143f43fd900af310c) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+- Scale GeometricSMOTE categorical encoding per class like SMOTENC ([ae67096](https://github.com/georgedouzas/imbalanced-learn-extra/commit/ae67096b61733e3cedd63dc05de2a48f6f4841d1) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+- Derive SOM cluster adjacency from MiniSom's unit coordinates ([0385574](https://github.com/georgedouzas/imbalanced-learn-extra/commit/03855747998a2d5c45e20797c82302154ac1062d) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+- Seed each cluster job independently from the sampler's random state ([71fc483](https://github.com/georgedouzas/imbalanced-learn-extra/commit/71fc4836ba74c3f372eca8b0d9936e5b2b70ef0a) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+- Give a class its whole share inside its clusters when it has no adjacent cluster pair ([4d617f9](https://github.com/georgedouzas/imbalanced-learn-extra/commit/4d617f9a980ec6d26f8f63c03f78476badf36e86) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+- Honor every sampling strategy with exact counts in clustering-based samplers ([b228d32](https://github.com/georgedouzas/imbalanced-learn-extra/commit/b228d323a9bc41094e68b859c5e137ccc7ed8601) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+### Docs
+
+- Plan fixes and new oversamplers as OpenSpec changes ([9b87154](https://github.com/georgedouzas/imbalanced-learn-extra/commit/9b87154fa6a19d4a213940a180c2e72c08d2e5c7) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+### Chore
+
+- Add OpenSpec agent skills ([90eb8a5](https://github.com/georgedouzas/imbalanced-learn-extra/commit/90eb8a51c63abff0f43247632e581e53b3664427) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+- Update copier template to 2.4.0 and support Python 3.15 ([303e85a](https://github.com/georgedouzas/imbalanced-learn-extra/commit/303e85a537a89714ce870069043c9affb1cc4760) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
 ## [0.2.10](https://github.com/georgedouzas/imbalanced-learn-extra/releases/tag/0.2.10) - 2025-10-20
 
 <small>[Compare with 0.2.9](https://github.com/georgedouzas/imbalanced-learn-extra/compare/0.2.9...0.2.10)</small>
 
 ### Docs
 
-- Add user support section ([1283045](https://github.com/georgedouzas/imbalanced-learn-extra/commit/1283045bc6b7ba573bdcdb1ae5159d27990e8fd3) by georgedouzas).
-- Change licence type ([7bd85f4](https://github.com/georgedouzas/imbalanced-learn-extra/commit/7bd85f40479fd2d4b3bce00af99c8239d96d612c) by georgedouzas).
+- Add user support section ([40c5a02](https://github.com/georgedouzas/imbalanced-learn-extra/commit/40c5a020430f2f2ec10b1c985981a4ebeea9dbb3) by georgedouzas).
+- Change licence type ([b4bcb96](https://github.com/georgedouzas/imbalanced-learn-extra/commit/b4bcb961b3f9dcc0ccf38b1b5a345120e56ea803) by georgedouzas).
 
 ### Chore
 
-- Fix check warnings ([cfefd22](https://github.com/georgedouzas/imbalanced-learn-extra/commit/cfefd223cc6c2dff90e8d9d8fb6e5a34e1079930) by georgedouzas).
-- Support Python 3.13 ([7716089](https://github.com/georgedouzas/imbalanced-learn-extra/commit/7716089e48a91e533f8968377184a43cf5489999) by georgedouzas).
+- Release 0.2.10 ([9e523b8](https://github.com/georgedouzas/imbalanced-learn-extra/commit/9e523b84af629f5a7dc85c419528d835a5774bce) by georgedouzas).
+- Fix check warnings ([fdedb6d](https://github.com/georgedouzas/imbalanced-learn-extra/commit/fdedb6d656916f5ac6213cf0d27b0f718496c5ea) by georgedouzas).
+- Support Python 3.13 ([5047f3f](https://github.com/georgedouzas/imbalanced-learn-extra/commit/5047f3f8111bb751c02eed0a541974bf6854b72c) by georgedouzas).
 
 ## [0.2.9](https://github.com/georgedouzas/imbalanced-learn-extra/releases/tag/0.2.9) - 2025-02-05
 
@@ -142,11 +165,10 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 <small>[Compare with 0.1.3](https://github.com/georgedouzas/imbalanced-learn-extra/compare/0.1.3...0.2.0)</small>
 
-## [0.1.3](https://github.com/georgedouzas/imbalanced-learn-extra/releases/tag/0.1.3) - 2019-12-13
+## [0.1.3](https://github.com/georgedouzas/imbalanced-learn-extra/releases/tag/0.1.3) - 2019-12-14
 
 <small>[Compare with 0.1.2](https://github.com/georgedouzas/imbalanced-learn-extra/compare/0.1.2...0.1.3)</small>
 
 ## [0.1.2](https://github.com/georgedouzas/imbalanced-learn-extra/releases/tag/0.1.2) - 2019-07-09
 
 <small>[Compare with first commit](https://github.com/georgedouzas/imbalanced-learn-extra/compare/801d7f49ebce70a48a7d9e30d5820765b5a1d511...0.1.2)</small>
-

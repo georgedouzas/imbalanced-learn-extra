@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import warnings
 from collections import Counter, OrderedDict
+from collections.abc import Callable
 from typing import Self
 
 import numpy as np
@@ -322,6 +323,35 @@ class ClusterOverSampler(BaseOverSampler):
 
             - If `-1` means using all processors.
 
+        sampling_strategy:
+            Sampling information to resample the data set.
+
+            - When `float`, it corresponds to the desired ratio of the number of
+            samples in the minority class over the number of samples in the
+            majority class after resampling. It is only available for binary
+            classification.
+
+            - When `str`, specify the class targeted by the resampling. The
+            number of samples in the different classes will be equalized.
+            Possible choices are:
+                - `'minority'`: resample only the minority class.
+                - `'not minority'`: resample all classes but the minority class.
+                - `'not majority'`: resample all classes but the majority class.
+                - `'all'`: resample all classes.
+                - `'auto'`: equivalent to `'not majority'`.
+
+            - When `dict`, the keys correspond to the targeted classes. The
+            values correspond to the desired number of samples for each targeted
+            class.
+
+            - When callable, function taking `y` and returns a `dict`. The keys
+            correspond to the targeted classes. The values correspond to the
+            desired number of samples for each class.
+
+            - When `None`, the sampling strategy of the `oversampler` is used.
+
+            A value other than `None` overrides the sampling strategy of the `oversampler`.
+
     Attributes:
         oversampler_ (imblearn.over_sampling.base.BaseOverSampler):
             A fitted clone of the `oversampler` parameter.
@@ -375,6 +405,7 @@ class ClusterOverSampler(BaseOverSampler):
         raise_error: bool = True,
         random_state: np.random.RandomState | int | None = None,
         n_jobs: int | None = None,
+        sampling_strategy: dict[int, int] | str | float | Callable[[TargetArray], dict[int, int]] | None = None,
     ) -> None:
         self.oversampler = oversampler
         self.clusterer = clusterer
@@ -382,6 +413,7 @@ class ClusterOverSampler(BaseOverSampler):
         self.raise_error = raise_error
         self.random_state = random_state
         self.n_jobs = n_jobs
+        self.sampling_strategy = sampling_strategy
 
     def fit(self: Self, X: InputData, y: Targets) -> Self:
         """Check inputs and statistics of the sampler.
@@ -487,6 +519,10 @@ class ClusterOverSampler(BaseOverSampler):
             self.oversampler_ = clone(self.oversampler.steps[-1][-1])
         else:
             self.oversampler_ = clone(self.oversampler)
+
+        # Override the sampling strategy of the oversampler when one is given
+        if self.sampling_strategy is not None:
+            self.oversampler_.set_params(sampling_strategy=self.sampling_strategy)
 
         # Check clusterer and distributor
         if self.clusterer is None and self.distributor is not None:

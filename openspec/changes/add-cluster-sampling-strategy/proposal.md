@@ -8,8 +8,8 @@ over the strategy, which every other imbalanced-learn oversampler supports, fail
 
 ## What Changes
 
-- Add `sampling_strategy='auto'` to `ClusterOverSampler`, and make it override the strategy of the inner oversampler.
-- Warn when the inner oversampler's strategy is not its default and differs from the wrapper's, since it is ignored.
+- Add `sampling_strategy=None` to `ClusterOverSampler`. `None` defers to the strategy of the inner oversampler, and any
+  other value overrides it.
 
 ## Capabilities
 
@@ -17,9 +17,9 @@ over the strategy, which every other imbalanced-learn oversampler supports, fail
 
 ### Modified Capabilities
 
-- `cluster-oversampling`: the wrapper owns the sampling strategy.
+- `cluster-oversampling`: the wrapper exposes the sampling strategy and defers to the inner oversampler by default.
 
 ## Impact
 
-- `src/imblearn_extra/clover/over_sampling/_cluster.py`. Code that set the strategy on the inner oversampler gets a
-  warning and must move it to the wrapper. The changelog explains the migration.
+- `src/imblearn_extra/clover/over_sampling/_cluster.py`. Existing code keeps its behavior, since a strategy set on the
+  inner oversampler is still used.

@@ -1,9 +1,14 @@
 ## Context
 
 The subclasses `KMeansSMOTE`, `SOMO`, and `GeometricSOMO` already take `sampling_strategy` and pass it to their inner
-oversampler.
+oversampler. scikit-learn meta-estimators respect the parameters of the estimators they wrap, and nested parameters are
+reached as `oversampler__sampling_strategy`.
 
 ## Decisions
 
-- The wrapper's strategy wins, matching the subclasses, so the four samplers behave the same.
-- A warning rather than an error for a conflicting inner strategy, so existing code keeps running for one release.
+- `sampling_strategy=None` defers to the inner oversampler, so a value set there is respected as scikit-learn
+  meta-estimators do, and no existing code changes behavior.
+- A value set on the wrapper overrides the inner one, since it was set explicitly at that level. It
+  gives a grid search and the imbalanced-learn checks a top-level `sampling_strategy`, as the subclasses have.
+- `sampling_strategy` is the last parameter of `ClusterOverSampler`, so existing positional calls keep working.
+- The `None` value is added to the parameter constraints by `comply-with-estimator-checks`, which validates them.

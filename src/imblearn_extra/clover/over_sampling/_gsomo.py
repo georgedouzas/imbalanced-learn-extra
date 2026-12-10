@@ -207,7 +207,9 @@ class GeometricSOMO(ClusterOverSampler):
         raise_error: bool = True,
         n_jobs: int | None = None,
     ) -> None:
-        self.sampling_strategy = sampling_strategy
+        self.sampling_strategy: dict[int, int] | str | float | Callable[[TargetArray], dict[int, int]] = (
+            sampling_strategy
+        )
         self.random_state = random_state
         self.k_neighbors = k_neighbors
         self.truncation_factor = truncation_factor

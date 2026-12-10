@@ -4,7 +4,7 @@
 # License: BSD 3 clause
 
 from collections.abc import Callable
-from typing import Any, Self, cast
+from typing import Self
 
 import numpy as np
 import numpy.typing as npt
@@ -112,7 +112,7 @@ class SOM(BaseEstimator, ClusterMixin):
         )
         return np.array(neighbors, dtype=int).reshape(-1, 2)
 
-    def fit(self: Self, X: npt.ArrayLike, y: npt.ArrayLike | None = None, **fit_params: dict[str, Any]) -> Self:
+    def fit(self: Self, X: npt.ArrayLike, y: npt.ArrayLike | None = None, **fit_params: object) -> Self:
         """Train the self-organizing map.
 
         Args:
@@ -183,7 +183,7 @@ class SOM(BaseEstimator, ClusterMixin):
 
         # Fit MiniSom
         if 'num_iteration' not in fit_params:
-            fit_params = {**fit_params, 'num_iteration': cast(Any, 1000)}
+            fit_params = {**fit_params, 'num_iteration': 1000}
         self.algorithm_.train(data=X_scaled, **fit_params)
 
         # Grid labels
@@ -209,7 +209,7 @@ class SOM(BaseEstimator, ClusterMixin):
         self: Self,
         X: npt.ArrayLike,
         y: npt.ArrayLike | None = None,
-        **fit_params: dict[str, Any],
+        **fit_params: object,
     ) -> npt.NDArray:
         """Train the self-organizing map and assign cluster labels to samples.
 

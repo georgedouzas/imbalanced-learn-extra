@@ -13,7 +13,7 @@ import numpy as np
 from sklearn.base import BaseEstimator
 from sklearn.utils import check_array, check_X_y
 
-from .. import InputData, InterDistribution, IntraDistribution, Labels, Neighbors, Targets
+from .. import FeatureArray, InputData, InterDistribution, IntraDistribution, Labels, Neighbors, TargetArray, Targets
 
 
 class BaseDistributor(BaseEstimator):
@@ -25,8 +25,8 @@ class BaseDistributor(BaseEstimator):
 
     def _intra_distribute(
         self: Self,
-        X: InputData,
-        y: Targets,
+        X: FeatureArray,
+        y: TargetArray,
         labels: Labels | None,
         neighbors: Neighbors | None,
     ) -> Self:
@@ -34,8 +34,8 @@ class BaseDistributor(BaseEstimator):
 
     def _inter_distribute(
         self: Self,
-        X: InputData,
-        y: Targets,
+        X: FeatureArray,
+        y: TargetArray,
         labels: Labels | None,
         neighbors: Neighbors | None,
     ) -> Self:
@@ -93,8 +93,8 @@ class BaseDistributor(BaseEstimator):
 
     def _fit(
         self: Self,
-        X: InputData,
-        y: Targets,
+        X: FeatureArray,
+        y: TargetArray,
         labels: Labels | None,
         neighbors: Neighbors | None,
     ) -> Self:
@@ -129,29 +129,33 @@ class BaseDistributor(BaseEstimator):
             The object itself.
         """
         # Check data
-        X, y = check_X_y(X, y, dtype=None)
+        X_array: FeatureArray
+        y_array: TargetArray
+        X_array, y_array = check_X_y(X, y, dtype=None)
 
         # Set statistics
-        counts: dict[int, int] = dict(Counter(y))
+        counts: dict[int, int] = dict(Counter(y_array))
         self.majority_class_labels_: list[int] = [
             class_label
             for class_label, class_label_count in counts.items()
             if class_label_count == max(counts.values())
         ]
         self.unique_cluster_labels_ = np.unique(labels) if labels is not None else np.array(0, dtype=int)
-        self.unique_class_labels_ = np.unique(y)
-        self.n_samples_ = len(X)
+        self.unique_class_labels_ = np.unique(y_array)
+        self.n_samples_ = len(X_array)
 
         # Set default attributes
-        self.labels_ = np.repeat(0, len(X)) if labels is None else check_array(labels, ensure_2d=False)
+        self.labels_ = np.repeat(0, len(X_array)) if labels is None else check_array(labels, ensure_2d=False)
         self.neighbors_ = np.empty((0, 2), dtype=int) if neighbors is None else check_array(neighbors, ensure_2d=False)
         self.intra_distribution_: IntraDistribution = {
-            (0, class_label): 1.0 for class_label in np.unique(y) if class_label not in self.majority_class_labels_
+            (0, class_label): 1.0
+            for class_label in np.unique(y_array)
+            if class_label not in self.majority_class_labels_
         }
         self.inter_distribution_: InterDistribution = {}
 
         # Fit distributor
-        self._fit(X, y, labels, neighbors)
+        self._fit(X_array, y_array, labels, neighbors)
 
         # Validate fitting procedure
         self._validate_fitting()

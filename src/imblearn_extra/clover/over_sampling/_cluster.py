@@ -23,7 +23,7 @@ from sklearn.preprocessing import label_binarize
 from sklearn.utils import check_random_state
 from sklearn.utils.multiclass import check_classification_targets
 
-from .. import InputData, InterDistribution, IntraDistribution, Labels, MultiLabel, Targets
+from .. import FeatureArray, InputData, InterDistribution, IntraDistribution, Labels, MultiLabel, TargetArray, Targets
 from ..distribution import DensityDistributor
 from ..distribution.base import BaseDistributor
 
@@ -90,7 +90,7 @@ def modify_nn(n_neighbors: NearestNeighbors | int, n_samples: int) -> NearestNei
     return n_neighbors
 
 
-def clone_modify(oversampler: BaseOverSampler, class_label: int, y_in_cluster: Targets) -> BaseOverSampler:
+def clone_modify(oversampler: BaseOverSampler, class_label: int, y_in_cluster: TargetArray) -> BaseOverSampler:
     """Clone and modify attributes of oversampler for corner cases.
 
     Args:
@@ -127,11 +127,11 @@ def clone_modify(oversampler: BaseOverSampler, class_label: int, y_in_cluster: T
 
 
 def extract_intra_data(
-    X: InputData,
-    y: Targets,
+    X: FeatureArray,
+    y: TargetArray,
     cluster_labels: Labels,
     intra_counts: dict[MultiLabel, int],
-) -> list[tuple[dict[int, int], InputData, Targets]]:
+) -> list[tuple[dict[int, int], FeatureArray, TargetArray]]:
     """Extract data for each filtered cluster.
 
     Args:
@@ -158,12 +158,12 @@ def extract_intra_data(
 
 
 def extract_inter_data(
-    X: InputData,
-    y: Targets,
+    X: FeatureArray,
+    y: TargetArray,
     cluster_labels: Labels,
     inter_counts: dict[tuple[MultiLabel, MultiLabel], int],
     random_state: np.random.RandomState,
-) -> list[tuple[dict[int, int], InputData, Targets]]:
+) -> list[tuple[dict[int, int], FeatureArray, TargetArray]]:
     """Extract data between filtered clusters.
 
     Args:
@@ -224,9 +224,9 @@ def generate_in_cluster(
     oversampler: BaseOverSampler,
     transformer: TransformerMixin,
     cluster_sampling_strategy: dict[int, int],
-    X_in_cluster: InputData,
-    y_in_cluster: Targets,
-) -> tuple[InputData, Targets]:
+    X_in_cluster: FeatureArray,
+    y_in_cluster: TargetArray,
+) -> tuple[FeatureArray, TargetArray]:
     """Generate intra-cluster or inter-cluster new samples.
 
     Args:
@@ -398,15 +398,17 @@ class ClusterOverSampler(BaseOverSampler):
             self:
                 Return the instance itself.
         """
-        X, y, _ = self._check_X_y(X, y)
-        self._check(X, y)
+        X_array: FeatureArray
+        y_array: TargetArray
+        X_array, y_array, _ = self._check_X_y(X, y)
+        self._check(X_array, y_array)
         return self
 
     def fit_resample(
         self: Self,
         X: InputData,
         y: Targets,
-        **fit_params: dict[str, str],
+        **fit_params: object,
     ) -> tuple[InputData, Targets]:
         """Resample the dataset.
 
@@ -426,24 +428,26 @@ class ClusterOverSampler(BaseOverSampler):
         """
         check_classification_targets(y)
         arrays_transformer = ArraysTransformer(X, y)
-        X, y, binarize_y = self._check_X_y(X, y)
+        X_array: FeatureArray
+        y_array: TargetArray
+        X_array, y_array, binarize_y = self._check_X_y(X, y)
 
-        self._check(X, y)
+        self._check(X_array, y_array)
         if not any(self.sampling_strategy_.values()):
-            output = (X, y)
+            output = (X_array, y_array)
         else:
-            output = self._fit(X, y, **fit_params)._fit_resample(X, y)
+            output = self._fit(X_array, y_array, **fit_params)._fit_resample(X_array, y_array)
 
-        y_ = label_binarize(y=output[1], classes=np.unique(y)) if binarize_y else output[1]
+        y_ = label_binarize(y=output[1], classes=np.unique(y_array)) if binarize_y else output[1]
 
         X_, y_ = arrays_transformer.transform(output[0], y_)
         return (X_, y_)
 
     def _cluster_sample(
         self: Self,
-        clusters_data: list[tuple[dict[int, int], InputData, Targets]],
+        clusters_data: list[tuple[dict[int, int], FeatureArray, TargetArray]],
         random_state: np.random.RandomState,
-    ) -> tuple[InputData, Targets] | None:
+    ) -> tuple[FeatureArray, TargetArray] | None:
         n_jobs = None
         if hasattr(self, 'n_jobs'):
             n_jobs = self.n_jobs
@@ -461,25 +465,25 @@ class ClusterOverSampler(BaseOverSampler):
 
     def _intra_sample(
         self: Self,
-        X: InputData,
-        y: Targets,
+        X: FeatureArray,
+        y: TargetArray,
         intra_counts: dict[MultiLabel, int],
         random_state: np.random.RandomState,
-    ) -> tuple[InputData, Targets] | None:
+    ) -> tuple[FeatureArray, TargetArray] | None:
         clusters_data = extract_intra_data(X, y, self.labels_, intra_counts)
         return self._cluster_sample(clusters_data, random_state)
 
     def _inter_sample(
         self: Self,
-        X: InputData,
-        y: Targets,
+        X: FeatureArray,
+        y: TargetArray,
         inter_counts: dict[tuple[MultiLabel, MultiLabel], int],
         random_state: np.random.RandomState,
-    ) -> tuple[InputData, Targets] | None:
+    ) -> tuple[FeatureArray, TargetArray] | None:
         clusters_data = extract_inter_data(X, y, self.labels_, inter_counts, self.random_state_)
         return self._cluster_sample(clusters_data, random_state)
 
-    def _check_estimators(self: Self, X: InputData, y: Targets) -> Self:
+    def _check_estimators(self: Self, X: FeatureArray, y: TargetArray) -> Self:
 
         # Check transformer and oversampler
         if isinstance(self.oversampler, Pipeline):
@@ -504,7 +508,7 @@ class ClusterOverSampler(BaseOverSampler):
             self.distributor_ = DensityDistributor() if self.distributor is None else clone(self.distributor)
         return self
 
-    def _check_sampling_strategy(self: Self, y: Targets) -> Self:
+    def _check_sampling_strategy(self: Self, y: TargetArray) -> Self:
         self.sampling_strategy_ = check_sampling_strategy(
             self.oversampler_.sampling_strategy,
             y,
@@ -512,7 +516,7 @@ class ClusterOverSampler(BaseOverSampler):
         )
         return self
 
-    def _check(self: Self, X: InputData, y: Targets) -> Self:
+    def _check(self: Self, X: FeatureArray, y: TargetArray) -> Self:
 
         # Check random state
         self.random_state_ = check_random_state(self.random_state)
@@ -530,7 +534,7 @@ class ClusterOverSampler(BaseOverSampler):
 
         return self
 
-    def _fit(self: Self, X: InputData, y: Targets, **fit_params: dict[str, str]) -> Self:
+    def _fit(self: Self, X: FeatureArray, y: TargetArray, **fit_params: object) -> Self:
 
         # Fit clusterer
         if self.clusterer_ is not None:
@@ -547,10 +551,10 @@ class ClusterOverSampler(BaseOverSampler):
 
     def _fit_resample(
         self: Self,
-        X: InputData,
-        y: Targets,
-        **fit_params: dict[str, str],
-    ) -> tuple[InputData, Targets]:
+        X: FeatureArray,
+        y: TargetArray,
+        **fit_params: object,
+    ) -> tuple[FeatureArray, TargetArray]:
 
         # Split the samples of each class across clusters and cluster pairs
         intra_counts, inter_counts = _apportion_samples(

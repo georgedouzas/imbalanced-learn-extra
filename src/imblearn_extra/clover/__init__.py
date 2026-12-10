@@ -24,15 +24,20 @@ clusters.
 
 from __future__ import annotations
 
+from typing import Any
+
 import numpy as np
 import numpy.typing as npt
+from scipy import sparse
 
 __all__: list[str] = []
 
-InputData = npt.NDArray[np.float64]
-Targets = npt.NDArray[np.float64]
-Labels = npt.NDArray[np.int16]
-Neighbors = npt.NDArray[np.int16]
+InputData = npt.ArrayLike | sparse.spmatrix | sparse.sparray
+Targets = npt.ArrayLike
+FeatureArray = npt.NDArray[Any]
+TargetArray = npt.NDArray[Any]
+Labels = npt.NDArray[np.integer[Any]]
+Neighbors = npt.NDArray[np.integer[Any]]
 MultiLabel = tuple[int, int]
 IntraDistribution = dict[MultiLabel, float]
 InterDistribution = dict[tuple[MultiLabel, MultiLabel], float]

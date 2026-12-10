@@ -14,7 +14,7 @@ from sklearn.cluster import KMeans, MiniBatchKMeans
 from sklearn.neighbors import NearestNeighbors
 from sklearn.utils import check_scalar
 
-from .. import InputData, Targets
+from .. import FeatureArray, TargetArray
 from ..distribution._density import DensityDistributor
 from ._cluster import ClusterOverSampler
 
@@ -169,7 +169,7 @@ class KMeansSMOTE(ClusterOverSampler):
         sampling_strategy: dict[int, int] | str = 'auto',
         random_state: np.random.RandomState | int | None = None,
         k_neighbors: NearestNeighbors | int = 5,
-        kmeans_estimator: KMeans | None = None,
+        kmeans_estimator: KMeans | MiniBatchKMeans | int | float | None = None,
         imbalance_ratio_threshold: float | str = 'auto',
         distances_exponent: float | str = 'auto',
         raise_error: bool = True,
@@ -182,7 +182,7 @@ class KMeansSMOTE(ClusterOverSampler):
         self.distances_exponent = distances_exponent
         self.raise_error = raise_error
 
-    def _check_estimators(self: Self, X: InputData, y: Targets) -> Self:
+    def _check_estimators(self: Self, X: FeatureArray, y: TargetArray) -> Self:
         """Check various estimators."""
         # Check oversampler
         self.oversampler_ = SMOTE(

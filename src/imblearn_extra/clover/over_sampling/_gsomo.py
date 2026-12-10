@@ -15,7 +15,7 @@ from sklearn.neighbors import NearestNeighbors
 from sklearn.utils import check_scalar
 
 from ...gsmote import GeometricSMOTE
-from .. import InputData, Targets
+from .. import FeatureArray, TargetArray
 from ..clusterer import SOM
 from ..distribution import DensityDistributor
 from ._cluster import ClusterOverSampler
@@ -187,13 +187,13 @@ class GeometricSOMO(ClusterOverSampler):
 
     def __init__(
         self: Self,
-        sampling_strategy: dict[int, int] | str | float | Callable[[Targets], dict[int, int]] = 'auto',
+        sampling_strategy: dict[int, int] | str | float | Callable[[TargetArray], dict[int, int]] = 'auto',
         random_state: np.random.RandomState | int | None = None,
         k_neighbors: NearestNeighbors | int = 5,
         truncation_factor: float = 1.0,
         deformation_factor: float = 0.0,
         selection_strategy: str = 'combined',
-        som_estimator: SOM | None = None,
+        som_estimator: SOM | int | float | None = None,
         imbalance_ratio_threshold: float | str = 'auto',
         distances_exponent: float | str = 'auto',
         distribution_ratio: float = 0.8,
@@ -211,7 +211,7 @@ class GeometricSOMO(ClusterOverSampler):
         self.distances_exponent = distances_exponent
         self.raise_error = raise_error
 
-    def _check_estimators(self: Self, X: InputData, y: Targets) -> Self:
+    def _check_estimators(self: Self, X: FeatureArray, y: TargetArray) -> Self:
         """Check various estimators."""
         # Check oversampler
         self.oversampler_ = GeometricSMOTE(

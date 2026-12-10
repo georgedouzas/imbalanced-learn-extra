@@ -14,7 +14,7 @@ from sklearn.base import clone
 from sklearn.neighbors import NearestNeighbors
 from sklearn.utils import check_scalar
 
-from .. import InputData, Targets
+from .. import FeatureArray, TargetArray
 from ..clusterer import SOM
 from ..distribution._density import DensityDistributor
 from ._cluster import ClusterOverSampler
@@ -154,7 +154,7 @@ class SOMO(ClusterOverSampler):
         sampling_strategy: dict[int, int] | str = 'auto',
         random_state: np.random.RandomState | int | None = None,
         k_neighbors: NearestNeighbors | int = 5,
-        som_estimator: SOM | None = None,
+        som_estimator: SOM | int | float | None = None,
         distribution_ratio: float = 0.8,
         raise_error: bool = True,
     ) -> None:
@@ -165,7 +165,7 @@ class SOMO(ClusterOverSampler):
         self.distribution_ratio = distribution_ratio
         self.raise_error = raise_error
 
-    def _check_estimators(self: Self, X: InputData, y: Targets) -> Self:
+    def _check_estimators(self: Self, X: FeatureArray, y: TargetArray) -> Self:
         """Check various estimators."""
         # Check oversampler
         self.oversampler_ = SMOTE(

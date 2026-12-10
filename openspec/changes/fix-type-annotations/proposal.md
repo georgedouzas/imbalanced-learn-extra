@@ -11,8 +11,10 @@ Several annotations do not match the values the code handles, which misleads use
 
 ## What Changes
 
-- Annotate the input data with `ArrayLike` or a sparse union, the labels with the label array type, the keyword
-  arguments as `**fit_params: Any`, and widen the estimator unions to the accepted values.
+- Annotate the input data of the public entry points with `ArrayLike` or a sparse union, and the validated arrays
+  behind them with new `FeatureArray` and `TargetArray` aliases.
+- Annotate the labels with the integer label array type, the keyword arguments as `**fit_params: object`, and widen
+  the estimator unions to the accepted values.
 
 ## Capabilities
 

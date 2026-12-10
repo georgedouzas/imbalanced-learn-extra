@@ -419,9 +419,9 @@ def test_fit_resample_independent_cluster_streams(monkeypatch):
     assert len(set(first_draws)) == len(first_draws)
 
 
-def test_fit_resample_n_jobs():
+@pytest.mark.parametrize('sampler', CLUSTER_OVERSAMPLERS)
+def test_fit_resample_n_jobs(sampler):
     """Test that the output does not depend on the number of jobs."""
-    sampler = ClusterOverSampler(SMOTE(), KMeans(4, n_init='auto'), random_state=0)
     X_res1, y_res1 = clone(sampler).set_params(n_jobs=1).fit_resample(X, y)
     X_res2, y_res2 = clone(sampler).set_params(n_jobs=2).fit_resample(X, y)
     np.testing.assert_array_equal(X_res1, X_res2)

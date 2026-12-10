@@ -448,13 +448,8 @@ class ClusterOverSampler(BaseOverSampler):
         clusters_data: list[tuple[dict[int, int], FeatureArray, TargetArray]],
         random_state: np.random.RandomState,
     ) -> tuple[FeatureArray, TargetArray] | None:
-        n_jobs = None
-        if hasattr(self, 'n_jobs'):
-            n_jobs = self.n_jobs
-        if hasattr(self, 'k_neighbors') and isinstance(self.k_neighbors, NearestNeighbors):
-            n_jobs = self.k_neighbors.n_jobs
         seeds = random_state.randint(np.iinfo(np.int32).max, size=len(clusters_data))
-        generated_data = Parallel(n_jobs=n_jobs)(
+        generated_data = Parallel(n_jobs=self.n_jobs)(
             delayed(generate_in_cluster)(_seed(self.oversampler_, seed), self.transformer_, *data)
             for seed, data in zip(seeds, clusters_data, strict=True)
         )

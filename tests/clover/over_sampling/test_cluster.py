@@ -6,11 +6,14 @@ from copy import deepcopy
 import numpy as np
 import pytest
 from imblearn.over_sampling import SMOTE, SVMSMOTE, BorderlineSMOTE, RandomOverSampler
+from imblearn.pipeline import make_pipeline
 from sklearn.base import clone
 from sklearn.cluster import KMeans
 from sklearn.datasets import make_classification
 from sklearn.exceptions import FitFailedWarning
+from sklearn.model_selection import GridSearchCV
 from sklearn.neighbors import NearestNeighbors
+from sklearn.tree import DecisionTreeClassifier
 from sklearn.utils import check_random_state
 
 from imblearn_extra.clover.clusterer import SOM
@@ -38,6 +41,8 @@ X, y = make_classification(
     n_informative=5,
 )
 COUNTS = Counter(y)
+X_bin, y_bin = make_classification(random_state=RANDOM_STATE, n_samples=2000, weights=[0.8, 0.2], flip_y=0)
+X_bal, y_bal = make_classification(random_state=RANDOM_STATE, n_samples=200, weights=[0.5, 0.5], flip_y=0)
 CLUSTERER = KMeans(n_clusters=5, n_init=1, random_state=RANDOM_STATE)
 OVERSAMPLERS = [
     RandomOverSampler(random_state=RANDOM_STATE),
@@ -60,8 +65,6 @@ def _set_params(sampler, **params):
     """Return a clone of the sampler with the parameters set under its own names."""
     sampler = clone(sampler)
     if type(sampler) is ClusterOverSampler:
-        if 'sampling_strategy' in params:
-            params['oversampler__sampling_strategy'] = params.pop('sampling_strategy')
         return sampler.set_params(**params)
     if 'clusterer' in params:
         clusterer = params.pop('clusterer')
@@ -291,7 +294,7 @@ def test_raise_error_fit_resample(oversampler):
     """
     oversampler = _set_params(
         oversampler,
-        clusterer=CLUSTERER.set_params(n_clusters=2),
+        clusterer=clone(CLUSTERER).set_params(n_clusters=2),
         distributor=DensityDistributor(filtering_threshold=0.1),
     )
     with pytest.raises(
@@ -309,7 +312,7 @@ def test_display_warning_fit_resample(oversampler):
     """
     oversampler = _set_params(
         oversampler,
-        clusterer=CLUSTERER.set_params(n_clusters=2),
+        clusterer=clone(CLUSTERER).set_params(n_clusters=2),
         distributor=DensityDistributor(filtering_threshold=0.1),
         raise_error=False,
     )
@@ -380,7 +383,6 @@ def test_fit_resample_exact_counts(sampler):
 @pytest.mark.parametrize('sampler', CLUSTER_OVERSAMPLERS)
 def test_fit_resample_balanced_input(sampler):
     """Test that balanced input is returned unchanged."""
-    X_bal, y_bal = make_classification(random_state=RANDOM_STATE, n_samples=200, weights=[0.5, 0.5], flip_y=0)
     X_res, y_res = clone(sampler).fit_resample(X_bal, y_bal)
     np.testing.assert_array_equal(X_res, X_bal)
     np.testing.assert_array_equal(y_res, y_bal)
@@ -389,9 +391,30 @@ def test_fit_resample_balanced_input(sampler):
 @pytest.mark.parametrize('sampler', CLUSTER_OVERSAMPLERS)
 def test_fit_resample_float_sampling_strategy(sampler):
     """Test that a float strategy brings the minority class to the exact ratio on binary data."""
-    X_bin, y_bin = make_classification(random_state=RANDOM_STATE, n_samples=2000, weights=[0.8, 0.2], flip_y=0)
     _, y_res = _set_params(sampler, sampling_strategy=0.5).fit_resample(X_bin, y_bin)
     assert Counter(y_res) == {0: 1600, 1: 800}
+
+
+@pytest.mark.parametrize('sampler', CLUSTER_OVERSAMPLERS)
+def test_grid_search_sampling_strategy(sampler):
+    """Test that a grid search over the sampling strategy fits every candidate."""
+    pipeline = make_pipeline(clone(sampler), DecisionTreeClassifier(random_state=RANDOM_STATE))
+    param_name = f'{pipeline.steps[0][0]}__sampling_strategy'
+    search = GridSearchCV(pipeline, {param_name: ['auto', 0.5]}, cv=2, error_score='raise').fit(X_bin, y_bin)
+    assert [params[param_name] for params in search.cv_results_['params']] == ['auto', 0.5]
+
+
+@pytest.mark.parametrize(('sampling_strategy', 'targets'), [(None, {0: 1600, 1: 800}), ('auto', {0: 1600, 1: 1600})])
+def test_fit_resample_inner_sampling_strategy(sampling_strategy, targets):
+    """Test that the oversampler's strategy is used unless the wrapper sets one."""
+    sampler = ClusterOverSampler(
+        SMOTE(sampling_strategy=0.5, random_state=RANDOM_STATE),
+        clusterer=CLUSTERER,
+        random_state=RANDOM_STATE,
+        sampling_strategy=sampling_strategy,
+    )
+    _, y_res = sampler.fit_resample(X_bin, y_bin)
+    assert Counter(y_res) == targets
 
 
 def test_fit_resample_unseeded_inner_estimators():

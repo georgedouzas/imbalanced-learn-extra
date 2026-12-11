@@ -222,6 +222,10 @@ class GeometricSOMO(ClusterOverSampler):
         self.raise_error = raise_error
         self.n_jobs = n_jobs
 
+    def _accepts_sparse(self: Self) -> bool:
+        """Return that the sampler rejects sparse input, since the self-organizing map needs dense data."""
+        return False
+
     def _check_estimators(self: Self, X: FeatureArray, y: TargetArray) -> Self:
         """Check various estimators."""
         # Check oversampler

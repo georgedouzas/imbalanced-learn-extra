@@ -7,6 +7,7 @@ import pytest
 from imblearn.over_sampling import SMOTENC
 from numpy.linalg import norm
 from scipy import sparse
+from sklearn.base import clone
 from sklearn.datasets import make_classification
 from sklearn.neighbors import NearestNeighbors
 from sklearn.utils import check_random_state
@@ -29,6 +30,7 @@ SURFACE_POINTS = [
 ]
 TRUNCATION_FACTORS = [-1.0, -0.5, 0.0, 0.5, 1.0]
 DEFORMATION_FACTORS = [0.0, 0.25, 0.5, 0.75, 1.0]
+SPARSE_TYPES = [sparse.csr_matrix, sparse.csc_matrix, sparse.csr_array, sparse.csc_array]
 
 
 def create_heterogeneous_ordered_data_indices():
@@ -85,15 +87,15 @@ class RecordingNearestNeighbors(NearestNeighbors):
         return super().fit(X, y)
 
 
-def create_sparse_data(fmt: str):
-    """Create sparse data."""
+def create_sparse_data(sparse_type):
+    """Create sparse data of the given sparse type."""
     rng = np.random.RandomState(42)
     X = np.empty((30, 4), dtype=np.float64)
     X[:, [1, 2]] = rng.randn(30, 2)
     X[:, 0] = rng.randint(3, size=30)
     X[:, 3] = rng.randint(3, size=30)
     y = np.array([0] * 10 + [1] * 20)
-    X = sparse.csr_matrix(X) if fmt == 'csr' else sparse.csc_matrix(X)
+    X = sparse_type(X)
     return X, y, [0, 3]
 
 
@@ -277,8 +279,7 @@ def test_wrong_categorical_indices():
         create_heterogeneous_ordered_data_indices(),
         create_heterogeneous_unordered_data_indices(),
         create_heterogeneous_unordered_data_mask(),
-        create_sparse_data('csr'),
-        create_sparse_data('csc'),
+        *[create_sparse_data(sparse_type) for sparse_type in SPARSE_TYPES],
     ],
 )
 def test_categorical_features(data):
@@ -290,7 +291,7 @@ def test_categorical_features(data):
         categorical_features = np.flatnonzero(categorical_features)
     X_resampled, _ = gsmote.fit_resample(X, y)
     if sparse.issparse(X):
-        X = X.toarray()
+        X, X_resampled = X.toarray(), X_resampled.toarray()
     assert X_resampled.dtype == X.dtype
     for cat_idx in categorical_features:
         np.testing.assert_array_equal(X[: X.shape[0], cat_idx], X_resampled[: X.shape[0], cat_idx])
@@ -415,3 +416,22 @@ def test_fit_resample_smotenc_encoding():
     gsmote.fit_resample(X, y)
     smotenc.fit_resample(X, y)
     np.testing.assert_allclose(gsmote.nns_pos_.fitted_data_, smotenc.nn_k_.fitted_data_)
+
+
+@pytest.mark.parametrize('sparse_type', SPARSE_TYPES)
+@pytest.mark.parametrize('categorical_features', [None, [0, 3]])
+@pytest.mark.parametrize('selection_strategy', SELECTION_STRATEGIES)
+def test_fit_resample_sparse(sparse_type, categorical_features, selection_strategy):
+    """Test that sparse input gives the same sparse type and format, with the values of the dense result."""
+    X, y, _ = create_sparse_data(sparse_type)
+    gsmote = GeometricSMOTE(
+        selection_strategy=selection_strategy,
+        categorical_features=categorical_features,
+        random_state=0,
+    )
+    X_res, y_res = clone(gsmote).fit_resample(X, y)
+    X_res_dense, y_res_dense = clone(gsmote).fit_resample(X.toarray(), y)
+    assert type(X_res) is sparse_type
+    assert X_res.format == X.format
+    np.testing.assert_allclose(X_res.toarray(), X_res_dense)
+    np.testing.assert_array_equal(y_res, y_res_dense)

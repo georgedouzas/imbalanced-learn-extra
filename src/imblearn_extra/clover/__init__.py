@@ -24,7 +24,7 @@ clusters.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, TypeAlias
 
 import numpy as np
 import numpy.typing as npt
@@ -34,7 +34,7 @@ __all__: list[str] = []
 
 InputData = npt.ArrayLike | sparse.spmatrix | sparse.sparray
 Targets = npt.ArrayLike
-FeatureArray = npt.NDArray[Any]
+FeatureArray: TypeAlias = npt.NDArray[Any] | sparse.spmatrix | sparse.sparray
 TargetArray = npt.NDArray[Any]
 Labels = npt.NDArray[np.integer[Any]]
 Neighbors = npt.NDArray[np.integer[Any]]

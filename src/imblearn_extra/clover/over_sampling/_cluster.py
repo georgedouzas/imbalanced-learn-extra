@@ -17,11 +17,12 @@ from imblearn.pipeline import Pipeline
 from imblearn.utils import check_sampling_strategy
 from imblearn.utils._validation import ArraysTransformer
 from joblib import Parallel, delayed
+from scipy import sparse
 from sklearn.base import ClusterMixin, TransformerMixin, clone
 from sklearn.exceptions import FitFailedWarning
 from sklearn.neighbors import NearestNeighbors
 from sklearn.preprocessing import label_binarize
-from sklearn.utils import check_random_state
+from sklearn.utils import Tags, check_random_state, get_tags
 from sklearn.utils.multiclass import check_classification_targets
 
 from .. import FeatureArray, InputData, InterDistribution, IntraDistribution, Labels, MultiLabel, TargetArray, Targets
@@ -35,6 +36,13 @@ def _seed(estimator: BaseOverSampler, seed: int) -> BaseOverSampler:
     if 'random_state' in estimator.get_params(deep=False):
         estimator.set_params(random_state=seed)
     return estimator
+
+
+def _vstack(blocks: list[FeatureArray]) -> FeatureArray:
+    """Stack data blocks vertically, keeping the sparse type and format of the first block."""
+    if isinstance(blocks[0], np.ndarray):
+        return np.vstack(blocks)
+    return type(blocks[0])(sparse.vstack(blocks, format=blocks[0].format))
 
 
 def _apportion(total: int, weights: list[float]) -> list[int]:
@@ -154,7 +162,8 @@ def extract_intra_data(
         if n_minority_samples == 0:
             continue
         mask = (cluster_labels == cluster_label) & (np.isin(y, [majority_class_label, class_label]))
-        clusters_data.append(({class_label: n_minority_samples}, X[mask], y[mask]))
+        rows = np.flatnonzero(mask)
+        clusters_data.append(({class_label: n_minority_samples}, X[rows], y[rows]))
     return clusters_data
 
 
@@ -188,34 +197,23 @@ def extract_inter_data(
         ((cluster_label1, class_label1), (cluster_label2, class_label2)),
         n_minority_samples,
     ) in inter_counts.items():
-        mask1 = (cluster_labels == cluster_label1) & (np.isin(y, [majority_class_label, class_label1]))
-        mask2 = (cluster_labels == cluster_label2) & (np.isin(y, [majority_class_label, class_label2]))
-        X1, X2, y1, y2 = X[mask1], X[mask2], y[mask1], y[mask2]
-        majority_mask1, majority_mask2 = (
-            (y1 == majority_class_label),
-            (y2 == majority_class_label),
+        rows1 = np.flatnonzero((cluster_labels == cluster_label1) & np.isin(y, [majority_class_label, class_label1]))
+        rows2 = np.flatnonzero((cluster_labels == cluster_label2) & np.isin(y, [majority_class_label, class_label2]))
+        minority_rows1, majority_rows1 = (
+            rows1[y[rows1] != majority_class_label],
+            rows1[y[rows1] == majority_class_label],
+        )
+        minority_rows2, majority_rows2 = (
+            rows2[y[rows2] != majority_class_label],
+            rows2[y[rows2] == majority_class_label],
         )
         for _ in range(n_minority_samples):
             ind1, ind2 = (
-                random_state.randint(0, (~majority_mask1).sum()),
-                random_state.randint(0, (~majority_mask2).sum()),
+                random_state.randint(0, minority_rows1.size),
+                random_state.randint(0, minority_rows2.size),
             )
-            X_in_clusters = np.vstack(
-                (
-                    X1[~majority_mask1][ind1].reshape(1, -1),
-                    X2[~majority_mask2][ind2].reshape(1, -1),
-                    X1[majority_mask1],
-                    X2[majority_mask2],
-                ),
-            )
-            y_in_clusters = np.hstack(
-                (
-                    y1[~majority_mask1][ind1],
-                    y2[~majority_mask2][ind2],
-                    y1[majority_mask1],
-                    y2[majority_mask2],
-                ),
-            )
+            rows = np.hstack(([minority_rows1[ind1], minority_rows2[ind2]], majority_rows1, majority_rows2))
+            X_in_clusters, y_in_clusters = X[rows], y[rows]
             clusters_sampling_strategy = {class_label1: 1}
             clusters_data.append((clusters_sampling_strategy, X_in_clusters, y_in_clusters))
     return clusters_data
@@ -261,8 +259,10 @@ def generate_in_cluster(
         y_in_cluster,
     )
 
-    # Filter only new data
-    X_new, y_new = X_res[len(X_in_cluster) :], y_res[len(y_in_cluster) :]
+    # Filter only new data, in a sparse format that supports row slicing whatever the oversampler returned
+    if sparse.issparse(X_res):
+        X_res = X_res.tocsr()
+    X_new, y_new = X_res[X_in_cluster.shape[0] :], y_res[y_in_cluster.shape[0] :]
 
     return X_new, y_new
 
@@ -415,6 +415,17 @@ class ClusterOverSampler(BaseOverSampler):
         self.n_jobs = n_jobs
         self.sampling_strategy = sampling_strategy
 
+    def __sklearn_tags__(self: Self) -> Tags:
+        """Declare sparse support only when the inner estimators support it."""
+        tags = super().__sklearn_tags__()
+        tags.input_tags.sparse = self._accepts_sparse()
+        return tags
+
+    def _accepts_sparse(self: Self) -> bool:
+        """Return whether the oversampler and the clusterer accept sparse input."""
+        clusterer_accepts_sparse = self.clusterer is None or get_tags(self.clusterer).input_tags.sparse
+        return bool(get_tags(self.oversampler).input_tags.sparse and clusterer_accepts_sparse)
+
     def fit(self: Self, X: InputData, y: Targets) -> Self:
         """Check inputs and statistics of the sampler.
 
@@ -486,8 +497,8 @@ class ClusterOverSampler(BaseOverSampler):
             for seed, data in zip(seeds, clusters_data, strict=True)
         )
         if generated_data:
-            X, y = (np.concatenate(data) for data in zip(*generated_data, strict=True))
-            return X, y
+            X_generated, y_generated = zip(*generated_data, strict=True)
+            return _vstack(list(X_generated)), np.concatenate(y_generated)
         return None
 
     def _intra_sample(
@@ -555,6 +566,11 @@ class ClusterOverSampler(BaseOverSampler):
         # Check transformer
         self.transformer_ = None
 
+        # Check sparse input against the declared support
+        if sparse.issparse(X) and not self._accepts_sparse():
+            msg = f'{type(self).__name__} needs dense input, as its clusterer or oversampler rejects sparse data.'
+            raise TypeError(msg)
+
         # Check estimators and sampling strategy
         self._check_estimators(X, y)._check_sampling_strategy(y)
 
@@ -572,7 +588,7 @@ class ClusterOverSampler(BaseOverSampler):
             self.clusterer_.fit(X, y, **fit_params)
 
         # Extract labels and neighbors
-        self.labels_ = getattr(self.clusterer_, 'labels_', np.zeros(len(X), dtype=int))
+        self.labels_ = getattr(self.clusterer_, 'labels_', np.zeros(X.shape[0], dtype=int))
         self.neighbors_ = getattr(self.clusterer_, 'neighbors_', None)
 
         # fit distributor
@@ -635,7 +651,7 @@ class ClusterOverSampler(BaseOverSampler):
         ]
         y_resampled_unstacked = [y, y_intra_new, y_inter_new]
         X_resampled, y_resampled = (
-            np.vstack([X for X in X_resampled_unstacked if X is not None]),
+            _vstack([X for X in X_resampled_unstacked if X is not None]),
             np.hstack([y for y in y_resampled_unstacked if y is not None]),
         )
 

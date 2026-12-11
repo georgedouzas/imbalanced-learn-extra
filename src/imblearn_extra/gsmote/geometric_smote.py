@@ -6,7 +6,7 @@
 
 import math
 from collections.abc import Callable
-from typing import Self
+from typing import Self, TypeAlias
 
 import numpy as np
 from imblearn.over_sampling.base import BaseOverSampler
@@ -18,9 +18,16 @@ from scipy import sparse
 from sklearn.neighbors import NearestNeighbors
 from sklearn.preprocessing import OneHotEncoder
 from sklearn.utils import check_array, check_random_state
+from sklearn.utils.sparsefuncs import mean_variance_axis
 from sklearn.utils.validation import validate_data
 
 SELECTION_STRATEGIES = ('combined', 'majority', 'minority')
+Data: TypeAlias = NDArray | sparse.spmatrix | sparse.sparray
+
+
+def _dense(X: Data) -> NDArray:
+    """Return the data as a dense array."""
+    return X if isinstance(X, np.ndarray) else X.toarray()
 
 
 def make_geometric_sample(
@@ -271,7 +278,7 @@ class GeometricSMOTE(BaseOverSampler):
                 handle_unknown='ignore',
                 dtype=X.dtype if X.dtype.name != 'object' else np.float64,
             )
-            self.ohe_.fit(X[:, self.categorical_features_])
+            self.ohe_.fit(_dense(X[:, self.categorical_features_]))
 
         return self
 
@@ -312,10 +319,10 @@ class GeometricSMOTE(BaseOverSampler):
         self: Self,
         X: ArrayLike | sparse.csc_matrix | sparse.csr_matrix,
         y: ArrayLike,
-    ) -> tuple[NDArray, NDArray, bool]:
+    ) -> tuple[Data, NDArray, bool]:
         """Check input and output data."""
         y, binarize_y = check_target_type(y, indicate_one_vs_all=True)
-        validated_data: tuple[NDArray | sparse.csc_matrix | sparse.csr_matrix, NDArray] = validate_data(
+        validated_data: tuple[Data, NDArray] = validate_data(
             self,
             X,
             y,
@@ -324,14 +331,12 @@ class GeometricSMOTE(BaseOverSampler):
             accept_sparse=['csr', 'csc'],
         )
         X, y = validated_data
-        if not isinstance(X, np.ndarray):
-            X = X.toarray()
         return X, y, binarize_y
 
     def _make_geometric_samples(  # noqa: C901
         self: Self,
-        X_init: NDArray,
-        X: NDArray,
+        X_init: Data,
+        X: Data,
         y: NDArray,
         pos_class_label: str | int,
         n_samples: int,
@@ -347,7 +352,7 @@ class GeometricSMOTE(BaseOverSampler):
             )
 
         # Select positive class samples
-        X_pos = X[y == pos_class_label]
+        X_pos = X[np.flatnonzero(y == pos_class_label)]
 
         # Force minority strategy if no negative class samples are present
         self.selection_strategy_ = 'minority' if X.shape[0] == X_pos.shape[0] else self.selection_strategy
@@ -366,7 +371,7 @@ class GeometricSMOTE(BaseOverSampler):
 
         # Majority or combined strategy
         if self.selection_strategy_ in ('majority', 'combined'):
-            X_neg = X[y != pos_class_label]
+            X_neg = X[np.flatnonzero(y != pos_class_label)]
             self.nn_neg_.fit(X_neg)
             points_neg = self.nn_neg_.kneighbors(X_pos)[1]
             if self.selection_strategy_ == 'majority':
@@ -378,40 +383,38 @@ class GeometricSMOTE(BaseOverSampler):
                 rows = np.floor_divide(samples_indices, points_neg.shape[1])
                 cols = np.mod(samples_indices, points_neg.shape[1])
 
-        # Case that the median std equals to zeros
+        # Case that the median std equals to zeros, where the unscaled encoding identifies the categories
         if self.categorical_features is not None and math.isclose(self.median_std_[pos_class_label], 0):
-            X[:, self.continuous_features_.size :] = self.ohe_.transform(
-                X_init[:, self.categorical_features_],
-            ).toarray()
-            X_pos = X[y == pos_class_label]
+            X = self._encode_categorical(X_init, y)
+            X_pos = X[np.flatnonzero(y == pos_class_label)]
             if self.selection_strategy_ in ('majority', 'combined'):
-                X_neg = X[y != pos_class_label]
+                X_neg = X[np.flatnonzero(y != pos_class_label)]
 
         # Generate new samples
         X_new = np.zeros((n_samples, X.shape[1]))
         all_neighbors = []
         for ind, (row, col) in enumerate(zip(rows, cols, strict=False)):
             # Define center point
-            center = X_pos[row]
+            center = _dense(X_pos[[row]])[0]
 
             # Minority strategy
             if self.selection_strategy_ == 'minority':
-                surface_point = X_pos[points_pos[row, col]]
-                neighbors = X_pos[points_pos[row]]
+                surface_point = _dense(X_pos[[points_pos[row, col]]])[0]
+                neighbors = _dense(X_pos[points_pos[row]])
 
             # Majority strategy
             elif self.selection_strategy_ == 'majority':
-                surface_point = X_neg[points_neg[row, col]]
-                neighbors = X_neg[points_neg[row]]
+                surface_point = _dense(X_neg[[points_neg[row, col]]])[0]
+                neighbors = _dense(X_neg[points_neg[row]])
 
             # Combined strategy
             else:
-                surface_point_pos = X_pos[points_pos[row, col]]
-                surface_point_neg = X_neg[points_neg[row, 0]]
+                surface_point_pos = _dense(X_pos[[points_pos[row, col]]])[0]
+                surface_point_neg = _dense(X_neg[[points_neg[row, 0]]])[0]
                 radius_pos = norm(center - surface_point_pos)
                 radius_neg = norm(center - surface_point_neg)
                 surface_point = surface_point_neg if radius_pos > radius_neg else surface_point_pos
-                neighbors = np.vstack([X_pos[points_pos[row]], X_neg[points_neg[row]]])
+                neighbors = np.vstack([_dense(X_pos[points_pos[row]]), _dense(X_neg[points_neg[row]])])
 
             if self.categorical_features is not None:
                 all_neighbors.append(neighbors)
@@ -451,28 +454,31 @@ class GeometricSMOTE(BaseOverSampler):
             )
         return X_new, y_new
 
-    def _encode_categorical(self: Self, X: NDArray, y: NDArray, class_label: str | int | None = None) -> NDArray:
+    def _encode_categorical(self: Self, X: Data, y: NDArray, class_label: str | int | None = None) -> Data:
         """Encode categorical features, scaled by the median standard deviation of the class when one is given."""
 
         if self.categorical_features is None:
             return X
 
         # Encode continuous and categorical features
-        X_continuous = check_array(X[:, self.continuous_features_], dtype=np.float64)
-        X_ohe_categorical = self.ohe_.transform(X[:, self.categorical_features_])
+        X_continuous = check_array(X[:, self.continuous_features_], dtype=np.float64, accept_sparse=['csr', 'csc'])
+        X_ohe_categorical = self.ohe_.transform(_dense(X[:, self.categorical_features_]))
 
         # Scale the one-hot entries so a category mismatch contributes the class median of the standard deviations
         if class_label is not None:
-            var = X_continuous[np.flatnonzero(y == class_label)].var(axis=0)
+            X_class = X_continuous[np.flatnonzero(y == class_label)]
+            var = mean_variance_axis(X_class, axis=0)[1] if sparse.issparse(X_class) else X_class.var(axis=0)
             self.median_std_[class_label] = np.median(np.sqrt(var))
             X_ohe_categorical.data = np.full_like(
                 X_ohe_categorical.data,
                 self.median_std_[class_label] / np.sqrt(2),
             )
 
+        if sparse.issparse(X_continuous):
+            return sparse.hstack([X_continuous, X_ohe_categorical], format='csr')
         return np.hstack([X_continuous, X_ohe_categorical.toarray()])
 
-    def _decode_categorical(self: Self, X_init: NDArray, X_resampled: NDArray) -> NDArray:
+    def _decode_categorical(self: Self, X_init: Data, X_resampled: Data) -> Data:
         """Reverses the encoding of the categorical features."""
 
         if self.categorical_features is None:
@@ -481,19 +487,19 @@ class GeometricSMOTE(BaseOverSampler):
         indices_reordered = np.argsort(
             np.hstack((self.continuous_features_, self.categorical_features_)),
         )
-        X_resampled = np.hstack(
-            (
-                X_resampled[:, : self.continuous_features_.size],
-                self.ohe_.inverse_transform(X_resampled[:, self.continuous_features_.size :]),
-            ),
-        )[:, indices_reordered].astype(X_init.dtype)
-        return X_resampled
+        X_categorical = self.ohe_.inverse_transform(X_resampled[:, self.continuous_features_.size :])
+        X_continuous = X_resampled[:, : self.continuous_features_.size]
+        if sparse.issparse(X_resampled):
+            X_decoded = sparse.hstack([X_continuous, sparse.csr_array(X_categorical)], format='csr')
+        else:
+            X_decoded = np.hstack((X_continuous, X_categorical))
+        return X_decoded[:, indices_reordered].astype(X_init.dtype)
 
     def _fit_resample(
         self: Self,
-        X: NDArray,
+        X: Data,
         y: NDArray,
-    ) -> tuple[NDArray, NDArray]:
+    ) -> tuple[Data, NDArray]:
         # Validation
         self._validate_categorical_features()._validate_estimators(X)
 
@@ -525,11 +531,19 @@ class GeometricSMOTE(BaseOverSampler):
 
             # Append new data
             X_resampled, y_resampled = (
-                np.vstack((X_resampled, X_new)),
+                (
+                    sparse.vstack((X_resampled, X_new), format='csr')
+                    if sparse.issparse(X_resampled)
+                    else np.vstack((X_resampled, X_new))
+                ),
                 np.hstack((y_resampled, y_new)),
             )
 
         # Reverse the encoding of the categorical features
         X_resampled = self._decode_categorical(X_init, X_resampled)
+
+        # Return the sparse type and format of the input
+        if sparse.issparse(X_init):
+            X_resampled = type(X_init)(X_resampled)
 
         return X_resampled, y_resampled

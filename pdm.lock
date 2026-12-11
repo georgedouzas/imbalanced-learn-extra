@@ -5,7 +5,7 @@
 groups = ["default", "changelog", "checks", "docs", "formatting", "maintenance", "release", "tests"]
 strategy = []
 lock_version = "4.6.0"
-content_hash = "sha256:4b7f73b2289bb66a56c2c7d5e1a9f26cc758760cd9952d028ddfbacb9e0f366a"
+content_hash = "sha256:e760e638556e6ca92558a0a784951cb14f18abdf665cac8e45ddcfce745f61d0"
 
 [[metadata.targets]]
 requires_python = ">=3.11,<3.16"

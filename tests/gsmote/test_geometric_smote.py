@@ -3,6 +3,7 @@
 from collections import Counter
 
 import numpy as np
+import pandas as pd
 import pytest
 from imblearn.over_sampling import SMOTENC
 from numpy.linalg import norm
@@ -10,6 +11,7 @@ from scipy import sparse
 from sklearn.base import clone
 from sklearn.datasets import make_classification
 from sklearn.neighbors import NearestNeighbors
+from sklearn.preprocessing import OneHotEncoder
 from sklearn.utils import check_random_state
 
 from imblearn_extra.gsmote import SELECTION_STRATEGIES, GeometricSMOTE, make_geometric_sample
@@ -31,6 +33,7 @@ SURFACE_POINTS = [
 TRUNCATION_FACTORS = [-1.0, -0.5, 0.0, 0.5, 1.0]
 DEFORMATION_FACTORS = [0.0, 0.25, 0.5, 0.75, 1.0]
 SPARSE_TYPES = [sparse.csr_matrix, sparse.csc_matrix, sparse.csr_array, sparse.csc_array]
+CATEGORICAL_SELECTIONS = ['auto', ['c', 'd'], [2, 3], [False, False, True, True]]
 
 
 def create_heterogeneous_ordered_data_indices():
@@ -97,6 +100,13 @@ def create_sparse_data(sparse_type):
     y = np.array([0] * 10 + [1] * 20)
     X = sparse_type(X)
     return X, y, [0, 3]
+
+
+def create_heterogeneous_dataframe():
+    """Create heterogeneous data as a dataframe whose categorical columns c and d have the category dtype."""
+    X, y, _ = create_heterogeneous_ordered_data_indices()
+    X = pd.DataFrame(X, columns=['a', 'b', 'c', 'd']).astype({'a': float, 'b': float, 'c': 'category', 'd': 'category'})
+    return X, y
 
 
 @pytest.mark.parametrize(
@@ -331,7 +341,6 @@ def test_error_one_label():
 
 def test_pandas_fit_resample():
     """Tests fit and resample for pandas input."""
-    pd = pytest.importorskip('pandas')
     X, y, categorical_features = create_heterogeneous_unordered_data_indices()
     gsmote = GeometricSMOTE(categorical_features=categorical_features, random_state=0)
     X_res, y_res = gsmote.fit_resample(X, y)
@@ -369,7 +378,7 @@ def test_all_categorical_fit_resample(categorical_features):
         n_clusters_per_class=1,
     )
     gsmote = GeometricSMOTE(categorical_features=categorical_features)
-    err_msg = 'GeometricSMOTE is not designed to work only with categorical features'
+    err_msg = "GeometricSMOTE needs some numerical features.*Use imbalanced-learn's SMOTEN"
     with pytest.raises(ValueError, match=err_msg):
         gsmote.fit_resample(X, y)
 
@@ -446,3 +455,52 @@ def test_fit_resample_sparse(sparse_type, categorical_features, selection_strate
     assert X_res.format == X.format
     np.testing.assert_allclose(X_res.toarray(), X_res_dense)
     np.testing.assert_array_equal(y_res, y_res_dense)
+
+
+@pytest.mark.parametrize('categorical_features', CATEGORICAL_SELECTIONS)
+def test_fit_resample_dataframe_categorical_features(categorical_features):
+    """Test that detection, names, indices, and a mask select the same categorical columns of a dataframe."""
+    X, y = create_heterogeneous_dataframe()
+    gsmote = GeometricSMOTE(categorical_features=categorical_features, random_state=0)
+    X_res, _ = gsmote.fit_resample(X, y)
+    np.testing.assert_array_equal(gsmote.categorical_features_, [2, 3])
+    for column in ('c', 'd'):
+        assert set(X_res[column]) == set(X[column])
+    X_res_indices, _ = GeometricSMOTE(categorical_features=[2, 3], random_state=0).fit_resample(X, y)
+    pd.testing.assert_frame_equal(X_res, X_res_indices)
+
+
+@pytest.mark.parametrize('categorical_features', ['auto', ['c', 'd']])
+def test_fit_resample_categorical_features_without_dataframe(categorical_features):
+    """Test that detection and names need a dataframe."""
+    X, y = create_heterogeneous_dataframe()
+    gsmote = GeometricSMOTE(categorical_features=categorical_features, random_state=0)
+    with pytest.raises(ValueError, match='DataFrame'):
+        gsmote.fit_resample(X.to_numpy(), y)
+
+
+def test_fit_resample_unknown_categorical_name():
+    """Test that an unknown column name is rejected."""
+    X, y = create_heterogeneous_dataframe()
+    gsmote = GeometricSMOTE(categorical_features=['c', 'z'], random_state=0)
+    with pytest.raises(ValueError, match="'z'"):
+        gsmote.fit_resample(X, y)
+
+
+def test_fit_resample_categorical_encoder():
+    """Test that the categorical encoder is a fitted clone of the given one."""
+    X, y, categorical_features = create_heterogeneous_ordered_data_indices()
+    encoder = OneHotEncoder(min_frequency=5, handle_unknown='infrequent_if_exist')
+    gsmote = GeometricSMOTE(categorical_features=categorical_features, categorical_encoder=encoder, random_state=0)
+    gsmote.fit_resample(X, y)
+    assert gsmote.categorical_encoder_ is not encoder
+    assert gsmote.categorical_encoder_.min_frequency == encoder.min_frequency
+    assert hasattr(gsmote.categorical_encoder_, 'categories_')
+
+
+def test_fit_resample_default_categorical_encoder():
+    """Test that the default categorical encoder is a one-hot encoder."""
+    X, y, categorical_features = create_heterogeneous_ordered_data_indices()
+    gsmote = GeometricSMOTE(categorical_features=categorical_features, random_state=0)
+    gsmote.fit_resample(X, y)
+    assert isinstance(gsmote.categorical_encoder_, OneHotEncoder)

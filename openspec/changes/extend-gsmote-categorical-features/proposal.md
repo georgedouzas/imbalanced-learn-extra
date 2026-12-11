@@ -17,7 +17,7 @@ The code is at `gsmote/geometric_smote.py:251-286`.
 - Add `categorical_encoder`, defaulting to a `OneHotEncoder`.
 - Generate all-categorical data with the value-difference metric of `SMOTEN` for the neighbors and the geometric
   selection of the categories, or reject it with a message pointing to `SMOTEN` if the geometric variant does not hold
-  up in the benchmark.
+  up in the benchmark. The benchmark in the design rejects it.
 
 ## Capabilities
 
@@ -30,4 +30,6 @@ The code is at `gsmote/geometric_smote.py:251-286`.
 
 ## Impact
 
-- `src/imblearn_extra/gsmote/geometric_smote.py`. Existing index and mask arguments keep working.
+- `src/imblearn_extra/gsmote/geometric_smote.py`. Existing index and mask arguments keep working. The fitted `ohe_`
+  attribute becomes `categorical_encoder_`.
+- pandas joins the test dependencies.

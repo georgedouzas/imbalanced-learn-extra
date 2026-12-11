@@ -59,3 +59,55 @@ Each cluster job SHALL use its own seed drawn from `random_state_`.
 
 - **WHEN** `KMeansSMOTE(random_state=0)` generates samples in four clusters
 - **THEN** the first random draw differs between the clusters
+
+### Requirement: Explicit cluster-level parallelism
+
+Every clustering-based sampler SHALL accept `n_jobs` and SHALL use it, and nothing else, as the number of parallel
+cluster jobs, and its output SHALL not depend on it.
+
+#### Scenario: Same output for any number of jobs
+
+- **WHEN** `KMeansSMOTE(random_state=0, n_jobs=1)` and `KMeansSMOTE(random_state=0, n_jobs=2)` resample the same data
+- **THEN** the outputs are identical
+
+### Requirement: The wrapper exposes the sampling strategy
+
+`ClusterOverSampler` SHALL accept a `sampling_strategy` parameter with the values imbalanced-learn accepts and `None`.
+With `None` it SHALL use the strategy of its inner oversampler, and with any other value it SHALL use that value
+instead.
+
+#### Scenario: Grid search over the strategy
+
+- **WHEN** `GridSearchCV` searches `sampling_strategy` of a pipeline step holding `ClusterOverSampler`
+- **THEN** each candidate strategy is applied
+
+#### Scenario: Inner strategy by default
+
+- **WHEN** the inner oversampler has `sampling_strategy=0.5` and the wrapper has `None`
+- **THEN** the inner oversampler's strategy is used
+
+#### Scenario: Wrapper strategy overrides
+
+- **WHEN** the inner oversampler has `sampling_strategy=0.5` and the wrapper has `'auto'`
+- **THEN** the wrapper's strategy is used
+
+### Requirement: Mixed data through a clustering space
+
+`ClusterOverSampler` SHALL cluster on the output of its `transformer`, or on `X` when it is `None`, and SHALL pass the
+original features of each cluster to the oversampler, returning samples in the original feature space.
+
+#### Scenario: SMOTENC inside clusters
+
+- **WHEN** `ClusterOverSampler(SMOTENC([0]), KMeans(), transformer=OneHotEncoder-based ColumnTransformer)` resamples
+  mixed data
+- **THEN** it returns the original columns with synthetic rows whose category column holds observed categories
+
+### Requirement: Pipeline oversampler is deprecated
+
+`ClusterOverSampler` SHALL emit a `FutureWarning` when `oversampler` is a `Pipeline`, naming the `transformer`
+parameter.
+
+#### Scenario: Pipeline passed
+
+- **WHEN** `oversampler=make_pipeline(StandardScaler(), SMOTE())`
+- **THEN** a `FutureWarning` points to `transformer`

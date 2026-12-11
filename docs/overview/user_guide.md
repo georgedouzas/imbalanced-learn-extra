@@ -55,6 +55,37 @@ The augmented data set can be used instead of the original data set to train a c
 DecisionTreeClassifier()
 ```
 
+#### Differences from imbalanced-learn's KMeansSMOTE
+
+[imbalanced-learn] also ships a `KMeansSMOTE` class, in `imblearn.over_sampling`. The two differ in how they select
+clusters and distribute the samples, and `KMeansSMOTE` of this library follows its paper[^2]:
+
+- A cluster is filtered for a minority class when the ratio of majority to class samples in it is at most
+  `imbalance_ratio_threshold`, which defaults to the largest imbalance ratio of the data. imbalanced-learn compares the
+  class proportion of a cluster with `cluster_balance_threshold`, and raises an error when a class finds no cluster.
+- A cluster with too few class samples for `k_neighbors` is used with fewer neighbors, or with random oversampling for
+  a single sample, where imbalanced-learn skips it.
+- The density of a cluster is its number of class samples over its mean distance raised to `distances_exponent`, which
+  defaults to the number of features. imbalanced-learn's `density_exponent` defaults to a function of the cluster size.
+- The default `k_neighbors` is 5, where imbalanced-learn's is 2.
+
+On multiclass data with a rare class the difference shows:
+
+```python
+>>> from imblearn.over_sampling import KMeansSMOTE as ImbalancedLearnKMeansSMOTE
+>>> X_multi, y_multi = make_classification(n_samples=1000, n_classes=3, weights=[0.6, 0.3, 0.1],
+...     n_informative=4, n_clusters_per_class=2, random_state=0)
+>>> X_res, y_res = KMeansSMOTE(random_state=0).fit_resample(X_multi, y_multi)
+>>> print(sorted(Counter(y_res.tolist()).items()))
+[(0, 597), (1, 597), (2, 597)]
+>>> ImbalancedLearnKMeansSMOTE(random_state=0).fit_resample(X_multi, y_multi)
+Traceback (most recent call last):
+...
+RuntimeError: No clusters found with sufficient samples of class 2. ...
+```
+
+The two classes live in different modules, so an alias at import keeps both available, as above.
+
 ### Combining clusterers and oversamplers
 
 The `ClusterOverSampler` class allows to combine [imbalanced-learn] oversamplers with [scikit-learn] clusterers. This achieved

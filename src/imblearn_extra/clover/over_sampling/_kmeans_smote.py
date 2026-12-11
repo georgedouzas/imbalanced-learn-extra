@@ -27,6 +27,27 @@ class KMeansSMOTE(ClusterOverSampler):
     Applies KMeans clustering to the input space before applying SMOTE. Read
     more in the [user_guide].
 
+    It implements the algorithm of its paper, and differs from
+    `imblearn.over_sampling.KMeansSMOTE` of imbalanced-learn:
+
+    - A cluster is filtered for a minority class when the ratio of majority to
+    class samples in it is at most `imbalance_ratio_threshold`, which defaults
+    to the largest imbalance ratio of the data, so the rarest classes of
+    multiclass data still find clusters. imbalanced-learn compares the class
+    proportion of a cluster with `cluster_balance_threshold` and raises an
+    error when a class finds no cluster.
+
+    - A cluster with too few class samples for `k_neighbors` is used with
+    fewer neighbors, or with random oversampling for a single sample, where
+    imbalanced-learn skips it.
+
+    - The density of a cluster is its number of class samples over its mean
+    distance raised to `distances_exponent`, which defaults to the number of
+    features as in the paper. imbalanced-learn's `density_exponent` defaults to
+    a function of the cluster size.
+
+    - The default `k_neighbors` is 5, where imbalanced-learn's is 2.
+
     Args:
         sampling_strategy:
             Sampling information to resample the data set.
@@ -151,26 +172,16 @@ class KMeansSMOTE(ClusterOverSampler):
             Actual sampling strategy.
 
     Examples:
-        >>> import numpy as np
+        >>> from collections import Counter
+        >>> from sklearn.datasets import make_classification
         >>> from imblearn_extra.clover.over_sampling import KMeansSMOTE
-        >>> from sklearn.datasets import make_blobs
-        >>> blobs = [100, 800, 100]
-        >>> X, y  = make_blobs(blobs, centers=[(-10, 0), (0,0), (10, 0)])
-        >>> # Add a single 0 sample in the middle blob
-        >>> X = np.concatenate([X, [[0, 0]]])
-        >>> y = np.append(y, 0)
-        >>> # Make this a binary classification problem
-        >>> y = y == 1
-        >>> kmeans_smote = KMeansSMOTE(random_state=42)
-        >>> X_res, y_res = kmeans_smote.fit_resample(X, y)
-        >>> # Find the number of new samples in the middle blob
-        >>> n_res_in_middle = ((X_res[:, 0] > -5) & (X_res[:, 0] < 5)).sum()
-        >>> print("Samples in the middle blob: %s" % n_res_in_middle)
-        Samples in the middle blob: 801
-        >>> print("Middle blob unchanged: %s" % (n_res_in_middle == blobs[1] + 1))
-        Middle blob unchanged: True
-        >>> print("More 0 samples: %s" % ((y_res == 0).sum() > (y == 0).sum()))
-        More 0 samples: True
+        >>> X, y = make_classification(n_samples=1000, n_classes=3, weights=[0.6, 0.3, 0.1],
+        ...     n_informative=4, n_clusters_per_class=2, random_state=0)
+        >>> print(sorted(Counter(y.tolist()).items()))
+        [(0, 597), (1, 302), (2, 101)]
+        >>> X_res, y_res = KMeansSMOTE(random_state=0).fit_resample(X, y)
+        >>> print(sorted(Counter(y_res.tolist()).items()))
+        [(0, 597), (1, 597), (2, 597)]
     """
 
     _parameter_constraints: ClassVar[dict[str, list[object]]] = {

@@ -17,7 +17,7 @@ from numpy.typing import ArrayLike, NDArray
 from scipy import sparse
 from sklearn.neighbors import NearestNeighbors
 from sklearn.preprocessing import OneHotEncoder
-from sklearn.utils import check_array, check_random_state
+from sklearn.utils import Tags, check_array, check_random_state
 from sklearn.utils._param_validation import HasMethods, Interval, StrOptions
 from sklearn.utils.sparsefuncs import mean_variance_axis
 from sklearn.utils.validation import validate_data
@@ -244,6 +244,12 @@ class GeometricSMOTE(BaseOverSampler):
         self.selection_strategy = selection_strategy
         self.categorical_features = categorical_features
         self.random_state = random_state
+
+    def __sklearn_tags__(self: Self) -> Tags:
+        """Declare string support when categorical features are given, since only they may hold strings."""
+        tags = super().__sklearn_tags__()
+        tags.input_tags.string = self.categorical_features is not None
+        return tags
 
     def _validate_estimators(self: Self, X: NDArray) -> Self:
         """Validate nearest neighbors estimators."""

@@ -11,4 +11,4 @@
 
 ## 3. Wrap-up
 
-- [ ] 3.1 Declare the string input tag and add a changelog entry
+- [ ] 3.1 Add a changelog entry

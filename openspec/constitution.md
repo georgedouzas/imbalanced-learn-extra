@@ -208,12 +208,15 @@ conventions are the taste it cannot check.
 This section instantiates the body above for this repository. It is the repo-specific part, and it is a starting point
 to fill in as the project takes shape.
 
-- Ecosystem contract: TODO name the framework contract this project conforms to (for example, an estimator or plugin
-  contract, a web framework's application contract, or none if the project defines its own).
+- Ecosystem contract: scikit-learn's estimator contract and imbalanced-learn's sampler contract. Every public
+  estimator MUST pass the `parametrize_with_checks` of both libraries, with each expected failure listed with its
+  reason, and MUST declare `_parameter_constraints` for all of its parameters. The package MUST import only public
+  names of both libraries, except `sklearn.base._fit_context` and the constraint classes of
+  `sklearn.utils._param_validation`, which the contract itself requires.
 - Language: Python >=3.11, <3.16.
 - Build and tooling: PDM with SCM-derived versioning and a `src`
   layout. The `nox` sessions are `formatting`, `checks`, `tests`, `docs`, `changelog`, and `release`. The gate covers
   `ruff`, `mypy`, `bandit`, `pip-audit`, `deptry`, `pydoclint`, and `interrogate`, with `pytest` under branch coverage
   and randomized ordering.
 - Layout: library. The importable package under `src/imblearn_extra` is distributed to others.
-**Version**: 1.0.0 | **Ratified**: 2021-01-01 | **Last Amended**: 2021-01-01
+**Version**: 1.0.0 | **Ratified**: 2021-01-01 | **Last Amended**: 2026-12-11

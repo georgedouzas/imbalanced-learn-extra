@@ -133,7 +133,7 @@ def test_raise_value_error_fit_integer(som_estimator):
 
     Integer values as estimators error case.
     """
-    with pytest.raises(ValueError, match=f'som_estimator == {som_estimator}, must be >= 1.'):
+    with pytest.raises(ValueError, match="The 'som_estimator' parameter of SOMO must be"):
         clone(SOMO_OVERSAMPLER).set_params(som_estimator=som_estimator).fit(X, y)
 
 
@@ -143,7 +143,7 @@ def test_raise_value_error_fit_float(som_estimator):
 
     Float values as estimators error case.
     """
-    with pytest.raises(ValueError, match=f'som_estimator == {som_estimator}, must be'):
+    with pytest.raises(ValueError, match="The 'som_estimator' parameter of SOMO must be"):
         clone(SOMO_OVERSAMPLER).set_params(som_estimator=som_estimator).fit(X, y)
 
 
@@ -153,7 +153,7 @@ def test_raise_type_error_fit(som_estimator):
 
     Not SOM clusterer error case.
     """
-    with pytest.raises(TypeError, match='Parameter `som_estimator` should be'):
+    with pytest.raises(ValueError, match="The 'som_estimator' parameter of SOMO must be"):
         clone(SOMO_OVERSAMPLER).set_params(som_estimator=som_estimator).fit(X, y)
 
 

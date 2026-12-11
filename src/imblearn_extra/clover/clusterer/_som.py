@@ -51,7 +51,7 @@ class SOM(ClusterMixin, BaseEstimator):
             Initial learning rate.
 
         decay_function:
-            Function that reduces learning_rate and sigma at each iteration.
+            Function that reduces learning_rate at each iteration.
             Possible values: 'inverse_decay_to_zero', 'linear_decay_to_zero',
             'asymptotic_decay' or callable.
 
@@ -76,6 +76,22 @@ class SOM(ClusterMixin, BaseEstimator):
             generator.
             - If `None`, the random number generator is the `RandomState`
             instance used by `np.random`.
+
+        sigma_decay_function:
+            Function that reduces sigma at each iteration.
+            Possible values: 'inverse_decay_to_one', 'linear_decay_to_one',
+            'asymptotic_decay'.
+
+        init:
+            Initialization of the map's weights.
+
+            - If `'random'`, the weights are drawn at random from the seed.
+            - If `'pca'`, the weights span the first two principal components
+            of the scaled data. It needs at least two features.
+
+        n_iterations:
+            Number of training iterations. A `num_iteration` passed to `fit`
+            overrides it.
     """
 
     _parameter_constraints: ClassVar[dict[str, list[object]]] = {
@@ -91,6 +107,9 @@ class SOM(ClusterMixin, BaseEstimator):
         'topology': [StrOptions({'rectangular', 'hexagonal'})],
         'activation_distance': [StrOptions({'euclidean', 'cosine', 'manhattan', 'chebyshev'}), callable],
         'random_state': ['random_state'],
+        'sigma_decay_function': [StrOptions({'inverse_decay_to_one', 'linear_decay_to_one', 'asymptotic_decay'})],
+        'init': [StrOptions({'random', 'pca'})],
+        'n_iterations': [Interval(Integral, 1, None, closed='left')],
     }
 
     def __init__(
@@ -104,6 +123,9 @@ class SOM(ClusterMixin, BaseEstimator):
         topology: str = 'rectangular',
         activation_distance: str | Callable = 'euclidean',
         random_state: np.random.RandomState | int | None = None,
+        sigma_decay_function: str = 'asymptotic_decay',
+        init: str = 'random',
+        n_iterations: int = 1000,
     ) -> None:
         self.n_columns = n_columns
         self.n_rows = n_rows
@@ -114,6 +136,9 @@ class SOM(ClusterMixin, BaseEstimator):
         self.topology = topology
         self.activation_distance = activation_distance
         self.random_state = random_state
+        self.sigma_decay_function = sigma_decay_function
+        self.init = init
+        self.n_iterations = n_iterations
 
     def _generate_neighbors(
         self: Self,
@@ -149,7 +174,7 @@ class SOM(ClusterMixin, BaseEstimator):
 
                 num_iteration: If `use_epochs` is `False`, the weights will be
                 updated `num_iteration` times. Otherwise they will be updated
-                `len(X) * num_iteration` times.
+                `len(X) * num_iteration` times. Defaults to `n_iterations`.
 
                 random_order:
                 If `True`, samples are picked in random order.
@@ -205,12 +230,13 @@ class SOM(ClusterMixin, BaseEstimator):
             topology=self.topology,
             activation_distance=self.activation_distance,
             random_seed=self.random_state_,
+            sigma_decay_function=self.sigma_decay_function,
         )
+        if self.init == 'pca':
+            self.algorithm_.pca_weights_init(X_scaled)
 
         # Fit MiniSom
-        if 'num_iteration' not in fit_params:
-            fit_params = {**fit_params, 'num_iteration': 1000}
-        self.algorithm_.train(data=X_scaled, **fit_params)
+        self.algorithm_.train(data=X_scaled, **{'num_iteration': self.n_iterations, **fit_params})
 
         # Grid labels
         labels_coords = [(int(i), int(j)) for i, j in [self.algorithm_.winner(x_scaled) for x_scaled in X_scaled]]
@@ -253,7 +279,7 @@ class SOM(ClusterMixin, BaseEstimator):
 
                 num_iteration: If `use_epochs` is `False`, the weights will be
                 updated `num_iteration` times. Otherwise they will be updated
-                `len(X) * num_iteration` times.
+                `len(X) * num_iteration` times. Defaults to `n_iterations`.
 
                 random_order:
                 If `True`, samples are picked in random order.

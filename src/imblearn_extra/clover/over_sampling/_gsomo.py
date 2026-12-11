@@ -247,6 +247,10 @@ class GeometricSOMO(ClusterOverSampler):
         """Return that the sampler rejects sparse input, since the self-organizing map needs dense data."""
         return False
 
+    def _accepts_strings(self: Self) -> bool:
+        """Return that the sampler rejects strings, since its GeometricSMOTE has no categorical features."""
+        return False
+
     def _check_estimators(self: Self, X: FeatureArray, y: TargetArray) -> Self:
         """Check various estimators."""
         # Check oversampler

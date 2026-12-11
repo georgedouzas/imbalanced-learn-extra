@@ -15,7 +15,7 @@ import numpy as np
 from imblearn.over_sampling import RandomOverSampler
 from imblearn.over_sampling.base import BaseOverSampler
 from imblearn.pipeline import Pipeline
-from imblearn.utils import check_sampling_strategy
+from imblearn.utils import check_sampling_strategy, check_target_type
 from joblib import Parallel, delayed
 from scipy import sparse
 from sklearn.base import ClusterMixin, TransformerMixin, _fit_context, clone
@@ -23,6 +23,7 @@ from sklearn.exceptions import FitFailedWarning
 from sklearn.neighbors import NearestNeighbors
 from sklearn.utils import Tags, check_random_state, get_tags
 from sklearn.utils._param_validation import HasMethods
+from sklearn.utils.validation import validate_data
 
 from .. import FeatureArray, InputData, InterDistribution, IntraDistribution, Labels, MultiLabel, TargetArray, Targets
 from ..distribution import DensityDistributor
@@ -351,9 +352,24 @@ class ClusterOverSampler(BaseOverSampler):
 
             A value other than `None` overrides the sampling strategy of the `oversampler`.
 
+        transformer:
+            Transformer that maps the data to the space the clusterer and the
+            distributor work in, while the oversampler generates samples from
+            the original features.
+
+            - When `None`, the clusterer works on the original features.
+
+            - When a transformer is given, it is fitted on the data and the targets,
+            for example a `ColumnTransformer` that encodes the categorical features
+            of mixed data for an oversampler such as `SMOTENC`.
+
     Attributes:
         oversampler_ (imblearn.over_sampling.base.BaseOverSampler):
             A fitted clone of the `oversampler` parameter.
+
+        transformer_ (sklearn.base.TransformerMixin):
+            A fitted clone of the `transformer` parameter or `None` when a
+            transformer is not given.
 
         clusterer_ (sklearn.base.ClusterMixin):
             A fitted clone of the `clusterer` parameter or `None` when a
@@ -404,6 +420,7 @@ class ClusterOverSampler(BaseOverSampler):
         'distributor': [HasMethods(['fit_distribute']), None],
         'raise_error': ['boolean'],
         'n_jobs': [Integral, None],
+        'transformer': [HasMethods(['fit', 'transform']), None],
     }
 
     def __init__(
@@ -415,6 +432,7 @@ class ClusterOverSampler(BaseOverSampler):
         random_state: np.random.RandomState | int | None = None,
         n_jobs: int | None = None,
         sampling_strategy: dict[int, int] | str | float | Callable[[TargetArray], dict[int, int]] | None = None,
+        transformer: TransformerMixin | None = None,
     ) -> None:
         self.oversampler = oversampler
         self.clusterer = clusterer
@@ -423,17 +441,43 @@ class ClusterOverSampler(BaseOverSampler):
         self.random_state = random_state
         self.n_jobs = n_jobs
         self.sampling_strategy = sampling_strategy
+        self.transformer = transformer
 
     def __sklearn_tags__(self: Self) -> Tags:
-        """Declare sparse support only when the inner estimators support it."""
+        """Declare sparse and string support only when the inner estimators support them."""
         tags = super().__sklearn_tags__()
         tags.input_tags.sparse = self._accepts_sparse()
+        tags.input_tags.string = self._accepts_strings()
         return tags
 
     def _accepts_sparse(self: Self) -> bool:
         """Return whether the oversampler and the clusterer accept sparse input."""
         clusterer_accepts_sparse = self.clusterer is None or get_tags(self.clusterer).input_tags.sparse
         return bool(get_tags(self.oversampler).input_tags.sparse and clusterer_accepts_sparse)
+
+    def _accepts_strings(self: Self) -> bool:
+        """Return whether the oversampler accepts strings, which the transformer maps to the clustering space."""
+        return bool(get_tags(self.oversampler).input_tags.string)
+
+    def _check_X_y(  # noqa: N802
+        self: Self,
+        X: InputData,
+        y: Targets,
+        accept_sparse: list[str] | None = None,
+    ) -> tuple[FeatureArray, TargetArray, bool]:
+        """Validate the data, keeping strings only when the oversampler accepts them."""
+        y, binarize_y = check_target_type(y, indicate_one_vs_all=True)
+        X_array: FeatureArray
+        y_array: TargetArray
+        X_array, y_array = validate_data(
+            self,
+            X=X,
+            y=y,
+            reset=True,
+            accept_sparse=['csr', 'csc'] if accept_sparse is None else accept_sparse,
+            dtype=None if self._accepts_strings() else 'numeric',
+        )
+        return X_array, y_array, binarize_y
 
     @_fit_context(prefer_skip_nested_validation=True)
     def fit(self: Self, X: InputData, y: Targets) -> Self:
@@ -464,7 +508,7 @@ class ClusterOverSampler(BaseOverSampler):
     ) -> tuple[FeatureArray, TargetArray] | None:
         seeds = random_state.randint(np.iinfo(np.int32).max, size=len(clusters_data))
         generated_data = Parallel(n_jobs=self.n_jobs)(
-            delayed(generate_in_cluster)(_seed(self.oversampler_, seed), self.transformer_, *data)
+            delayed(generate_in_cluster)(_seed(self.oversampler_, seed), self._pipeline_transformer, *data)
             for seed, data in zip(seeds, clusters_data, strict=True)
         )
         if generated_data:
@@ -495,9 +539,16 @@ class ClusterOverSampler(BaseOverSampler):
     def _check_estimators(self: Self, X: FeatureArray, y: TargetArray) -> Self:
 
         # Check transformer and oversampler
+        self.transformer_: TransformerMixin | None = None if self.transformer is None else clone(self.transformer)
         if isinstance(self.oversampler, Pipeline):
+            msg = (
+                'Passing a `Pipeline` as `oversampler` is deprecated in 0.3.0 and will be removed in 0.5.0. Pass the '
+                'oversampler alone and the preceding steps as `transformer`, which maps the data to the clustering '
+                'space while the samples are generated from the original features.'
+            )
+            warnings.warn(msg, FutureWarning, stacklevel=2)
             if self.oversampler.steps[:-1]:
-                self.transformer_ = Pipeline(self.oversampler.steps[:-1]).fit(X)
+                self._pipeline_transformer: TransformerMixin | None = Pipeline(self.oversampler.steps[:-1]).fit(X, y)
             self.oversampler_ = clone(self.oversampler.steps[-1][-1])
         else:
             self.oversampler_ = clone(self.oversampler)
@@ -534,8 +585,9 @@ class ClusterOverSampler(BaseOverSampler):
         # Check random state
         self.random_state_ = check_random_state(self.random_state)
 
-        # Check transformer
+        # Check transformers
         self.transformer_ = None
+        self._pipeline_transformer = None
 
         # Check sparse input against the declared support
         if sparse.issparse(X) and not self._accepts_sparse():
@@ -554,16 +606,19 @@ class ClusterOverSampler(BaseOverSampler):
 
     def _fit(self: Self, X: FeatureArray, y: TargetArray, **fit_params: object) -> Self:
 
+        # Map the data to the clustering space
+        X_clustering = X if self.transformer_ is None else self.transformer_.fit_transform(X, y)
+
         # Fit clusterer
         if self.clusterer_ is not None:
-            self.clusterer_.fit(X, y, **fit_params)
+            self.clusterer_.fit(X_clustering, y, **fit_params)
 
         # Extract labels and neighbors
         self.labels_ = getattr(self.clusterer_, 'labels_', np.zeros(X.shape[0], dtype=int))
         self.neighbors_ = getattr(self.clusterer_, 'neighbors_', None)
 
         # fit distributor
-        self.distributor_.fit(X, y, labels=self.labels_, neighbors=self.neighbors_)
+        self.distributor_.fit(X_clustering, y, labels=self.labels_, neighbors=self.neighbors_)
 
         return self
 
@@ -624,7 +679,7 @@ class ClusterOverSampler(BaseOverSampler):
 
         # Stack resampled data
         X_resampled_unstacked = [
-            self.transformer_.transform(X) if self.transformer_ is not None else X,
+            self._pipeline_transformer.transform(X) if self._pipeline_transformer is not None else X,
             X_intra_new,
             X_inter_new,
         ]

@@ -24,3 +24,13 @@ default, and SHALL expose the fitted encoder as `categorical_encoder_`.
 
 - **WHEN** a `OneHotEncoder(min_frequency=5)` is passed
 - **THEN** the fitted `categorical_encoder_` has that setting
+
+### Requirement: All-categorical data is rejected
+
+`GeometricSMOTE` SHALL reject data whose features are all categorical with a `ValueError` that points to imbalanced-learn's
+`SMOTEN`.
+
+#### Scenario: Only categorical features
+
+- **WHEN** every column is selected by `categorical_features`
+- **THEN** a `ValueError` naming `SMOTEN` is raised before any sample is generated

@@ -15,6 +15,7 @@ from imblearn.utils import Substitution, check_neighbors_object, check_target_ty
 from numpy.linalg import norm
 from numpy.typing import ArrayLike, NDArray
 from scipy import sparse
+from sklearn.base import clone
 from sklearn.neighbors import NearestNeighbors
 from sklearn.preprocessing import OneHotEncoder
 from sklearn.utils import Tags, check_array, check_random_state
@@ -166,10 +167,17 @@ class GeometricSMOTE(BaseOverSampler):
         categorical_features:
             Specified which features are categorical. Can either be:
 
+                - `None`, when all features are numerical.
+
+                - `'auto'`, to select the columns of a pandas DataFrame with the
+                `category` dtype.
+
                 - array of indices specifying the categorical features.
 
                 - mask array of shape (n_features, ) and `bool` dtype for which
                 `True` indicates the categorical features.
+
+                - array of column names of a pandas DataFrame.
 
         random_state:
             Control the randomization of the algorithm.
@@ -181,9 +189,27 @@ class GeometricSMOTE(BaseOverSampler):
             - If `None`, the random number generator is the `RandomState`
             instance used by `np.random`.
 
+        categorical_encoder:
+            One-hot encoder of the categorical features. A clone of it is fitted.
+
+            - If `None`, a `OneHotEncoder` that ignores unknown categories is used.
+
+            - If an encoder is given, it needs `fit_transform`, `transform`, and
+            `inverse_transform` methods and one output column per category.
+
     Attributes:
         n_features_in_ : int
             Number of features in the input dataset.
+
+        categorical_features_ (NDArray):
+            Sorted indices of the categorical features.
+
+        continuous_features_ (NDArray):
+            Sorted indices of the continuous features.
+
+        categorical_encoder_ (OneHotEncoder):
+            A fitted clone of the `categorical_encoder` parameter, or of the default encoder
+            when it is `None`. It is fitted only when there are categorical features.
 
         nns_pos_ : estimator object
             Validated k-nearest neighbours created from the `k_neighbors` parameter. It is
@@ -224,7 +250,8 @@ class GeometricSMOTE(BaseOverSampler):
         'truncation_factor': [Interval(Real, -1.0, 1.0, closed='both')],
         'deformation_factor': [Interval(Real, 0.0, 1.0, closed='both')],
         'selection_strategy': [StrOptions(set(SELECTION_STRATEGIES))],
-        'categorical_features': ['array-like', None],
+        'categorical_features': ['array-like', StrOptions({'auto'}), None],
+        'categorical_encoder': [HasMethods(['fit_transform', 'transform', 'inverse_transform']), None],
     }
 
     def __init__(
@@ -234,8 +261,9 @@ class GeometricSMOTE(BaseOverSampler):
         truncation_factor: float = 1.0,
         deformation_factor: float = 0.0,
         selection_strategy: str = 'combined',
-        categorical_features: ArrayLike | None = None,
+        categorical_features: ArrayLike | str | None = None,
         random_state: np.random.RandomState | int | None = None,
+        categorical_encoder: OneHotEncoder | None = None,
     ) -> None:
         super().__init__(sampling_strategy=sampling_strategy)
         self.k_neighbors = k_neighbors
@@ -244,6 +272,7 @@ class GeometricSMOTE(BaseOverSampler):
         self.selection_strategy = selection_strategy
         self.categorical_features = categorical_features
         self.random_state = random_state
+        self.categorical_encoder = categorical_encoder
 
     def __sklearn_tags__(self: Self) -> Tags:
         """Declare string support when categorical features are given, since only they may hold strings."""
@@ -276,49 +305,70 @@ class GeometricSMOTE(BaseOverSampler):
             self.nn_neg_ = check_neighbors_object('nn_negative', nn_object=1)
             self.nn_neg_.set_params(n_jobs=n_jobs)
 
-        # Create one hot encoder object
-        if self.categorical_features is not None:
-            self.ohe_ = OneHotEncoder(
-                sparse_output=True,
-                handle_unknown='ignore',
-                dtype=X.dtype if X.dtype.name != 'object' else np.float64,
+        # Fit the categorical encoder
+        if self.categorical_features_.size:
+            self.categorical_encoder_ = (
+                OneHotEncoder(handle_unknown='ignore', dtype=X.dtype if X.dtype.name != 'object' else np.float64)
+                if self.categorical_encoder is None
+                else clone(self.categorical_encoder)
             )
-            self.ohe_.fit(_dense(X[:, self.categorical_features_]))
+            self.categorical_encoder_.fit(_dense(X[:, self.categorical_features_]))
 
         return self
 
     def _validate_categorical_features(self: Self) -> Self:
-        """Validate categorical features."""
-
-        if self.categorical_features is None:
-            self.categorical_features_ = np.flatnonzero([])
-            self.continuous_features_: NDArray = np.arange(self.n_features_in_)
-            return self
-
-        categorical_features = np.asarray(self.categorical_features)
-        if categorical_features.dtype.name == 'bool':
-            self.categorical_features_ = np.flatnonzero(categorical_features)
-        else:
-            if any(index not in np.arange(self.n_features_in_) for index in categorical_features):
-                error_msg = (
-                    'Some of the categorical indices are out of range. Indices'
-                    f' should be between 0 and {self.n_features_in_ - 1}.'
-                )
-                raise ValueError(error_msg)
-            self.categorical_features_ = np.sort(categorical_features)
-        self.continuous_features_ = np.setdiff1d(
-            np.arange(self.n_features_in_),
-            self.categorical_features_,
-        )
-
+        """Resolve the categorical and continuous features to sorted column indices."""
+        self.categorical_features_ = self._categorical_indices()
+        self.continuous_features_: NDArray = np.setdiff1d(np.arange(self.n_features_in_), self.categorical_features_)
         if self.categorical_features_.size == self.n_features_in_:
             error_msg = (
-                'GeometricSMOTE is not designed to work only with categorical '
-                'features. It requires some numerical features.'
+                'GeometricSMOTE needs some numerical features, since its geometric generation does not suit only '
+                "categorical ones. Use imbalanced-learn's SMOTEN for all-categorical data."
             )
             raise ValueError(error_msg)
-
         return self
+
+    def _categorical_indices(self: Self) -> NDArray:
+        """Return the sorted indices of the categorical features given as detection, mask, names, or indices."""
+        if self.categorical_features is None:
+            return np.flatnonzero([])
+        if isinstance(self.categorical_features, str):
+            return self._detected_categorical_indices()
+        categorical_features = np.asarray(self.categorical_features)
+        if categorical_features.dtype.kind == 'b':
+            return np.flatnonzero(categorical_features)
+        if categorical_features.dtype.kind in 'OUS':
+            return self._named_categorical_indices(categorical_features)
+        if any(index not in range(self.n_features_in_) for index in categorical_features):
+            error_msg = (
+                'Some of the categorical indices are out of range. Indices'
+                f' should be between 0 and {self.n_features_in_ - 1}.'
+            )
+            raise ValueError(error_msg)
+        return np.sort(categorical_features)
+
+    def _detected_categorical_indices(self: Self) -> NDArray:
+        """Return the indices of the dataframe columns with the category dtype."""
+        dtypes = getattr(self, '_input_dtypes', None)
+        if dtypes is None:
+            error_msg = (
+                "When `categorical_features='auto'`, the input data should be a pandas DataFrame, "
+                'whose columns of category dtype are selected.'
+            )
+            raise ValueError(error_msg)
+        return np.flatnonzero([getattr(dtype, 'name', None) == 'category' for dtype in dtypes])
+
+    def _named_categorical_indices(self: Self, names: NDArray) -> NDArray:
+        """Return the sorted indices of the named dataframe columns."""
+        feature_names = getattr(self, 'feature_names_in_', None)
+        if feature_names is None:
+            error_msg = 'Column names in `categorical_features` need a pandas DataFrame with string column names.'
+            raise ValueError(error_msg)
+        missing = [str(name) for name in names if name not in feature_names]
+        if missing:
+            error_msg = f'Columns {missing} of `categorical_features` are not among the columns {list(feature_names)}.'
+            raise ValueError(error_msg)
+        return np.flatnonzero(np.isin(feature_names, names))
 
     def _check_X_y(  # noqa: N802
         self: Self,
@@ -327,6 +377,7 @@ class GeometricSMOTE(BaseOverSampler):
     ) -> tuple[Data, NDArray, bool]:
         """Check input and output data."""
         y, binarize_y = check_target_type(y, indicate_one_vs_all=True)
+        self._input_dtypes = getattr(X, 'dtypes', None)
         validated_data: tuple[Data, NDArray] = validate_data(
             self,
             X,
@@ -389,7 +440,7 @@ class GeometricSMOTE(BaseOverSampler):
                 cols = np.mod(samples_indices, points_neg.shape[1])
 
         # Case that the median std equals to zeros, where the unscaled encoding identifies the categories
-        if self.categorical_features is not None and math.isclose(self.median_std_[pos_class_label], 0):
+        if self.categorical_features_.size and math.isclose(self.median_std_[pos_class_label], 0):
             X = self._encode_categorical(X_init, y)
             X_pos = X[np.flatnonzero(y == pos_class_label)]
             if self.selection_strategy_ in ('majority', 'combined'):
@@ -421,7 +472,7 @@ class GeometricSMOTE(BaseOverSampler):
                 surface_point = surface_point_neg if radius_pos > radius_neg else surface_point_pos
                 neighbors = np.vstack([_dense(X_pos[points_pos[row]]), _dense(X_neg[points_neg[row]])])
 
-            if self.categorical_features is not None:
+            if self.categorical_features_.size:
                 all_neighbors.append(neighbors)
 
             # Append new sample - no categorical features
@@ -446,8 +497,8 @@ class GeometricSMOTE(BaseOverSampler):
     ) -> tuple[NDArray, NDArray]:
         """A support function that populates categorical features."""
         categories_size = (
-            [self.continuous_features_.size] + [cat.size for cat in self.ohe_.categories_]
-            if self.categorical_features is not None
+            [self.continuous_features_.size] + [cat.size for cat in self.categorical_encoder_.categories_]
+            if self.categorical_features_.size
             else None
         )
         for ind, neighbors in enumerate(all_neighbors):
@@ -462,12 +513,14 @@ class GeometricSMOTE(BaseOverSampler):
     def _encode_categorical(self: Self, X: Data, y: NDArray, class_label: str | int | None = None) -> Data:
         """Encode categorical features, scaled by the median standard deviation of the class when one is given."""
 
-        if self.categorical_features is None:
+        if not self.categorical_features_.size:
             return X
 
         # Encode continuous and categorical features
         X_continuous = check_array(X[:, self.continuous_features_], dtype=np.float64, accept_sparse=['csr', 'csc'])
-        X_ohe_categorical = self.ohe_.transform(_dense(X[:, self.categorical_features_]))
+        X_ohe_categorical = sparse.csr_matrix(
+            self.categorical_encoder_.transform(_dense(X[:, self.categorical_features_])),
+        )
 
         # Scale the one-hot entries so a category mismatch contributes the class median of the standard deviations
         if class_label is not None:
@@ -486,13 +539,13 @@ class GeometricSMOTE(BaseOverSampler):
     def _decode_categorical(self: Self, X_init: Data, X_resampled: Data) -> Data:
         """Reverses the encoding of the categorical features."""
 
-        if self.categorical_features is None:
+        if not self.categorical_features_.size:
             return X_resampled.astype(X_init.dtype)
 
         indices_reordered = np.argsort(
             np.hstack((self.continuous_features_, self.categorical_features_)),
         )
-        X_categorical = self.ohe_.inverse_transform(X_resampled[:, self.continuous_features_.size :])
+        X_categorical = self.categorical_encoder_.inverse_transform(X_resampled[:, self.continuous_features_.size :])
         X_continuous = X_resampled[:, : self.continuous_features_.size]
         if sparse.issparse(X_resampled):
             X_decoded = sparse.hstack([X_continuous, sparse.csr_array(X_categorical)], format='csr')

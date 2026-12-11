@@ -18,7 +18,13 @@ PUBLIC_MODULES = [
 REQUIRED_PARAMS = {
     'ClusterOverSampler': {'oversampler': SMOTE(random_state=0), 'clusterer': KMeans(n_clusters=2, random_state=0)},
 }
+PANDAS_SPARSE_REASON = (
+    'imbalanced-learn runs this check on every sampler that accepts dataframes, ignoring the sparse tag, while the '
+    'self-organizing map needs dense data.'
+)
 EXPECTED_FAILED_CHECKS = {
+    'SOMO': {'check_samplers_pandas_sparse': PANDAS_SPARSE_REASON},
+    'GeometricSOMO': {'check_samplers_pandas_sparse': PANDAS_SPARSE_REASON},
     'SOM': {
         'check_clustering': (
             'The check sets n_clusters to match three blobs, which a map cannot do: its units split the blobs and '

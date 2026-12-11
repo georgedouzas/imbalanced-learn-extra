@@ -2,6 +2,7 @@
 
 import numpy as np
 import pytest
+from scipy import sparse
 from sklearn.datasets import make_classification
 
 from imblearn_extra.clover.clusterer import SOM, generate_labels_mapping
@@ -40,6 +41,12 @@ def test_no_fit():
     assert not hasattr(som, 'n_columns_')
     assert not hasattr(som, 'n_rows_')
     assert not hasattr(som, 'labels_mapping_')
+
+
+def test_fit_sparse_rejected():
+    """Test that SOM rejects sparse input."""
+    with pytest.raises(TypeError, match='SOM needs dense input'):
+        SOM(random_state=RANDOM_STATE).fit(sparse.csr_matrix(X))
 
 
 def test_fit():

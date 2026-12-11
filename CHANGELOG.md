@@ -6,27 +6,52 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/)
 and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.html).
 
 <!-- insertion marker -->
+## [0.3.0](https://github.com/georgedouzas/imbalanced-learn-extra/releases/tag/0.3.0) - 2026-12-11
+
+<small>[Compare with 0.2.11](https://github.com/georgedouzas/imbalanced-learn-extra/compare/0.2.11...0.3.0)</small>
+
+### Features
+
+- Select GeometricSMOTE categorical features by detection or name, with a configurable encoder ([fc29e3f](https://github.com/georgedouzas/imbalanced-learn-extra/commit/fc29e3fbf08366f509a1188a2209fc413f0ddad5) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+- Cluster mixed data through a transformer in ClusterOverSampler ([78e84bf](https://github.com/georgedouzas/imbalanced-learn-extra/commit/78e84bf8304f3189f95bed55cad062b40e8a0bb0) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+- Expose MiniSom's sigma decay, PCA initialization, and iteration count in SOM ([e56f591](https://github.com/georgedouzas/imbalanced-learn-extra/commit/e56f591ab115be727ba12bcda10436217efa3704) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+- Declare parameter constraints and pass the scikit-learn and imbalanced-learn estimator checks ([4dffe24](https://github.com/georgedouzas/imbalanced-learn-extra/commit/4dffe24345a10c5996f1e614017580de23572d7b) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+- Support sparse matrices and arrays in every sampler that declares it ([b3f04c7](https://github.com/georgedouzas/imbalanced-learn-extra/commit/b3f04c77632b0c743ce3b790f613edbbc3577f1d) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+- Add a sampling_strategy parameter to ClusterOverSampler ([aee8a8e](https://github.com/georgedouzas/imbalanced-learn-extra/commit/aee8a8e6b9e9f4aa1182bddb5f04db1897df273a) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+- Add n_jobs to KMeansSMOTE, SOMO, and GeometricSOMO ([4a0cbe8](https://github.com/georgedouzas/imbalanced-learn-extra/commit/4a0cbe80713464a47bdd8d9510482d07566891d9) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+### Bug Fixes
+
+- Correct the type annotations of data, labels, and estimator parameters ([ad7044e](https://github.com/georgedouzas/imbalanced-learn-extra/commit/ad7044ed9f45d1060e5f4a2743372fe84cbbf44b) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+### Docs
+
+- Archive the nine OpenSpec changes of the API gaps block ([7744b5a](https://github.com/georgedouzas/imbalanced-learn-extra/commit/7744b5a0e154b9f1796663e5ffa53aef36483db5) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+- Document how KMeansSMOTE differs from imbalanced-learn's KMeansSMOTE ([3cd85ce](https://github.com/georgedouzas/imbalanced-learn-extra/commit/3cd85ceed5331ced4741cdc323be4e7f8761210c) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+- Archive the six fixed OpenSpec changes released in 0.2.11 ([391956b](https://github.com/georgedouzas/imbalanced-learn-extra/commit/391956b2cb5163e812e8de089210798d0a7c4e52) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
 ## [0.2.11](https://github.com/georgedouzas/imbalanced-learn-extra/releases/tag/0.2.11) - 2026-12-09
 
 <small>[Compare with 0.2.10](https://github.com/georgedouzas/imbalanced-learn-extra/compare/0.2.10...0.2.11)</small>
 
 ### Bug Fixes
 
-- Raise the dependency floors to the oldest working versions and test them in CI ([585d515](https://github.com/georgedouzas/imbalanced-learn-extra/commit/585d515e7e6a438c02d0797143f43fd900af310c) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
-- Scale GeometricSMOTE categorical encoding per class like SMOTENC ([ae67096](https://github.com/georgedouzas/imbalanced-learn-extra/commit/ae67096b61733e3cedd63dc05de2a48f6f4841d1) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
-- Derive SOM cluster adjacency from MiniSom's unit coordinates ([0385574](https://github.com/georgedouzas/imbalanced-learn-extra/commit/03855747998a2d5c45e20797c82302154ac1062d) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
-- Seed each cluster job independently from the sampler's random state ([71fc483](https://github.com/georgedouzas/imbalanced-learn-extra/commit/71fc4836ba74c3f372eca8b0d9936e5b2b70ef0a) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
-- Give a class its whole share inside its clusters when it has no adjacent cluster pair ([4d617f9](https://github.com/georgedouzas/imbalanced-learn-extra/commit/4d617f9a980ec6d26f8f63c03f78476badf36e86) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
-- Honor every sampling strategy with exact counts in clustering-based samplers ([b228d32](https://github.com/georgedouzas/imbalanced-learn-extra/commit/b228d323a9bc41094e68b859c5e137ccc7ed8601) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+- Raise the dependency floors to the oldest working versions and test them in CI ([13f14d2](https://github.com/georgedouzas/imbalanced-learn-extra/commit/13f14d249e1705179ced4e6d3e57b009e390b4ed) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+- Scale GeometricSMOTE categorical encoding per class like SMOTENC ([5d94fff](https://github.com/georgedouzas/imbalanced-learn-extra/commit/5d94fffb8918fcb5a8e05e95ede49719059f3402) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+- Derive SOM cluster adjacency from MiniSom's unit coordinates ([2d71de0](https://github.com/georgedouzas/imbalanced-learn-extra/commit/2d71de0e0e87f0a9ff0f50e0c4841a6c72a1b223) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+- Seed each cluster job independently from the sampler's random state ([70d6e53](https://github.com/georgedouzas/imbalanced-learn-extra/commit/70d6e53940088368f2f554cff0570dfbcfbc7d33) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+- Give a class its whole share inside its clusters when it has no adjacent cluster pair ([6318922](https://github.com/georgedouzas/imbalanced-learn-extra/commit/63189224990d85a74d61e86d9281d30171592a11) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+- Honor every sampling strategy with exact counts in clustering-based samplers ([a3537af](https://github.com/georgedouzas/imbalanced-learn-extra/commit/a3537afcfabbaeecf511aed9447459411dbcbf97) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 ### Docs
 
-- Plan fixes and new oversamplers as OpenSpec changes ([9b87154](https://github.com/georgedouzas/imbalanced-learn-extra/commit/9b87154fa6a19d4a213940a180c2e72c08d2e5c7) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+- Plan fixes and new oversamplers as OpenSpec changes ([15e9bf5](https://github.com/georgedouzas/imbalanced-learn-extra/commit/15e9bf5ef26b332f1727297e59ff8f01c56f0afc) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 ### Chore
 
-- Add OpenSpec agent skills ([90eb8a5](https://github.com/georgedouzas/imbalanced-learn-extra/commit/90eb8a51c63abff0f43247632e581e53b3664427) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
-- Update copier template to 2.4.0 and support Python 3.15 ([303e85a](https://github.com/georgedouzas/imbalanced-learn-extra/commit/303e85a537a89714ce870069043c9affb1cc4760) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+- Release 0.2.11 ([2087429](https://github.com/georgedouzas/imbalanced-learn-extra/commit/20874294ec916c25b345f01af048e9a71cc44c4c) by georgedouzas).
+- Add OpenSpec agent skills ([2543088](https://github.com/georgedouzas/imbalanced-learn-extra/commit/254308843c0924ced1df813529235c1283fbe7ba) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+- Update copier template to 2.4.0 and support Python 3.15 ([a698637](https://github.com/georgedouzas/imbalanced-learn-extra/commit/a69863770b4740afbeb981dfe187826fe91a3e18) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 ## [0.2.10](https://github.com/georgedouzas/imbalanced-learn-extra/releases/tag/0.2.10) - 2025-10-20
 

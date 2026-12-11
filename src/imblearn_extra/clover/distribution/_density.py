@@ -8,12 +8,13 @@ from __future__ import annotations
 
 from collections import Counter
 from itertools import product
-from typing import Self
+from numbers import Real
+from typing import ClassVar, Self
 from warnings import catch_warnings, filterwarnings
 
 import numpy as np
 from sklearn.metrics.pairwise import euclidean_distances
-from sklearn.utils import check_scalar
+from sklearn.utils._param_validation import Interval, StrOptions
 
 from .. import FeatureArray, Labels, MultiLabel, Neighbors, TargetArray
 from .base import BaseDistributor
@@ -139,6 +140,14 @@ class DensityDistributor(BaseDistributor):
         {}
     """
 
+    _parameter_constraints: ClassVar[dict[str, list[object]]] = {
+        'filtering_threshold': [Interval(Real, 0.0, None, closed='left'), StrOptions({'auto'})],
+        'distances_exponent': [Interval(Real, 0.0, None, closed='left'), StrOptions({'auto'})],
+        'sparsity_based': ['boolean'],
+        'distribution_ratio': [Interval(Real, 0.0, 1.0, closed='both')],
+    }
+    _dtype: ClassVar[str | None] = 'numeric'
+
     def __init__(
         self: Self,
         filtering_threshold: float | str = 'auto',
@@ -160,40 +169,22 @@ class DensityDistributor(BaseDistributor):
         """Check distributor parameters."""
 
         # Filtering threshold
-        if self.filtering_threshold == 'auto':
+        if isinstance(self.filtering_threshold, str):
             counts_vals = Counter(y).values()
             self.filtering_threshold_ = max(counts_vals) / min(counts_vals)
         else:
-            self.filtering_threshold_ = check_scalar(
-                self.filtering_threshold,
-                'filtering_threshold',
-                (int, float),
-                min_val=0.0,
-            )
+            self.filtering_threshold_ = self.filtering_threshold
 
         # Distances exponent
-        if self.distances_exponent == 'auto':
-            self.distances_exponent_ = X.shape[1]
+        if isinstance(self.distances_exponent, str):
+            self.distances_exponent_: float = X.shape[1]
         else:
-            self.distances_exponent_ = check_scalar(
-                self.distances_exponent,
-                'distances_exponent',
-                (int, float),
-                min_val=0.0,
-            )
+            self.distances_exponent_ = self.distances_exponent
 
         # Sparsity based
-        check_scalar(self.sparsity_based, 'sparsity_based', bool)
         self.sparsity_based_ = self.sparsity_based
 
-        # distribution ratio
-        check_scalar(
-            self.distribution_ratio,
-            'distribution_ratio',
-            float,
-            min_val=0.0,
-            max_val=1.0,
-        )
+        # Distribution ratio
         max_distribution_ratio = 1.0
         if self.distribution_ratio < max_distribution_ratio and neighbors is None:
             msg = 'Parameter `distribution_ratio` should be equal to 1.0, when `neighbors` parameter is `None`.'

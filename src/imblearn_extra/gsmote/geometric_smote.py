@@ -6,18 +6,19 @@
 
 import math
 from collections.abc import Callable
-from typing import Self, TypeAlias
+from numbers import Integral, Real
+from typing import ClassVar, Self, TypeAlias
 
 import numpy as np
 from imblearn.over_sampling.base import BaseOverSampler
 from imblearn.utils import Substitution, check_neighbors_object, check_target_type
-from imblearn.utils._docstring import _random_state_docstring
 from numpy.linalg import norm
 from numpy.typing import ArrayLike, NDArray
 from scipy import sparse
 from sklearn.neighbors import NearestNeighbors
 from sklearn.preprocessing import OneHotEncoder
 from sklearn.utils import check_array, check_random_state
+from sklearn.utils._param_validation import HasMethods, Interval, StrOptions
 from sklearn.utils.sparsefuncs import mean_variance_axis
 from sklearn.utils.validation import validate_data
 
@@ -113,10 +114,7 @@ def populate_categorical_features(
     return X_new
 
 
-@Substitution(
-    sampling_strategy=BaseOverSampler._sampling_strategy_docstring,
-    random_state=_random_state_docstring,
-)
+@Substitution(sampling_strategy=BaseOverSampler._sampling_strategy_docstring)
 class GeometricSMOTE(BaseOverSampler):
     """Class to to perform over-sampling using Geometric SMOTE.
 
@@ -220,6 +218,15 @@ class GeometricSMOTE(BaseOverSampler):
         Resampled dataset shape Counter({{0: 900, 1: 900}})
     """
 
+    _parameter_constraints: ClassVar[dict[str, list[object]]] = {
+        **BaseOverSampler._parameter_constraints,
+        'k_neighbors': [Interval(Integral, 1, None, closed='left'), HasMethods(['kneighbors', 'kneighbors_graph'])],
+        'truncation_factor': [Interval(Real, -1.0, 1.0, closed='both')],
+        'deformation_factor': [Interval(Real, 0.0, 1.0, closed='both')],
+        'selection_strategy': [StrOptions(set(SELECTION_STRATEGIES))],
+        'categorical_features': ['array-like', None],
+    }
+
     def __init__(
         self: Self,
         sampling_strategy: dict[int, int] | str | float | Callable = 'auto',
@@ -243,14 +250,6 @@ class GeometricSMOTE(BaseOverSampler):
 
         # Check random state
         self.random_state_ = check_random_state(self.random_state)
-
-        # Validate strategy
-        if self.selection_strategy not in SELECTION_STRATEGIES:
-            error_msg = (
-                'Unknown selection_strategy for Geometric SMOTE algorithm. '
-                f'Choices are {SELECTION_STRATEGIES}. Got {self.selection_strategy} instead.'
-            )
-            raise ValueError(error_msg)
 
         # Number of jobs
         n_jobs = None
@@ -327,7 +326,7 @@ class GeometricSMOTE(BaseOverSampler):
             X,
             y,
             reset=True,
-            dtype=None,
+            dtype=None if self.categorical_features is not None else 'numeric',
             accept_sparse=['csr', 'csc'],
         )
         X, y = validated_data

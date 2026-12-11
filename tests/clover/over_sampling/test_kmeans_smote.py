@@ -127,7 +127,7 @@ def test_raise_value_error_fit_integer(kmeans_estimator):
 
     Integer values as estimators error case.
     """
-    with pytest.raises(ValueError, match=f'kmeans_estimator == {kmeans_estimator}, must be >= 1.'):
+    with pytest.raises(ValueError, match="The 'kmeans_estimator' parameter of KMeansSMOTE must be"):
         clone(KMEANS_SMOTE_OVERSAMPLER).set_params(kmeans_estimator=kmeans_estimator).fit(X, y)
 
 
@@ -137,7 +137,7 @@ def test_raise_value_error_fit_float(kmeans_estimator):
 
     Float values as estimators error case.
     """
-    with pytest.raises(ValueError, match=f'kmeans_estimator == {kmeans_estimator}, must be'):
+    with pytest.raises(ValueError, match="The 'kmeans_estimator' parameter of KMeansSMOTE must be"):
         clone(KMEANS_SMOTE_OVERSAMPLER).set_params(kmeans_estimator=kmeans_estimator).fit(X, y)
 
 
@@ -147,7 +147,7 @@ def test_raise_type_error_fit(kmeans_estimator):
 
     Not KMeans clusterer error case.
     """
-    with pytest.raises(TypeError, match='Parameter `kmeans_estimator` should be'):
+    with pytest.raises(ValueError, match="The 'kmeans_estimator' parameter of KMeansSMOTE must be"):
         clone(KMEANS_SMOTE_OVERSAMPLER).set_params(kmeans_estimator=kmeans_estimator).fit(X, y)
 
 

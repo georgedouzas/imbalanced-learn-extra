@@ -178,13 +178,24 @@ def test_fit():
     assert gsmote.sampling_strategy_ == {1: 40}
 
 
-def test_error_wrong_selection_strategy():
-    """Test wrong selection strategy."""
+@pytest.mark.parametrize(
+    ('param', 'value'),
+    [('selection_strategy', 'Minority'), ('truncation_factor', 5.0), ('deformation_factor', -0.5), ('k_neighbors', 0)],
+)
+def test_fit_resample_invalid_parameter(param, value):
+    """Test that a value outside the declared constraints raises an error naming the parameter."""
     n_samples, weights = 200, [0.6, 0.4]
     X, y = make_classification(random_state=RND_SEED, n_samples=n_samples, weights=weights)
-    gsmote = GeometricSMOTE(random_state=RANDOM_STATE, selection_strategy='Minority')
-    with pytest.raises(ValueError, match='Unknown selection_strategy for Geometric SMOTE'):
+    gsmote = GeometricSMOTE(random_state=RANDOM_STATE).set_params(**{param: value})
+    with pytest.raises(ValueError, match=f"The '{param}' parameter of GeometricSMOTE must be"):
         gsmote.fit_resample(X, y)
+
+
+def test_fit_resample_non_numeric():
+    """Test that non-numeric data without categorical features is rejected at validation."""
+    X, y, _ = create_heterogeneous_ordered_data_indices()
+    with pytest.raises(ValueError, match='could not convert string to float'):
+        GeometricSMOTE(random_state=RANDOM_STATE).fit_resample(X, y)
 
 
 @pytest.mark.parametrize('selection_strategy', ['combined', 'minority', 'majority'])

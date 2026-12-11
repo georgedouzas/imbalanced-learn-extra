@@ -4,16 +4,19 @@
 # License: BSD 3 clause
 
 from collections.abc import Callable
-from typing import Self
+from numbers import Integral, Real
+from typing import ClassVar, Self
 
 import numpy as np
 import numpy.typing as npt
 from minisom import MiniSom
 from scipy import sparse
-from sklearn.base import BaseEstimator, ClusterMixin
+from sklearn.base import BaseEstimator, ClusterMixin, _fit_context
 from sklearn.metrics.pairwise import euclidean_distances
 from sklearn.preprocessing import minmax_scale
-from sklearn.utils import check_array, check_random_state
+from sklearn.utils import check_random_state
+from sklearn.utils._param_validation import Interval, StrOptions
+from sklearn.utils.validation import validate_data
 
 
 def generate_labels_mapping(labels_coords: list[tuple[int, int]]) -> dict[tuple[int, int], int]:
@@ -28,7 +31,7 @@ def generate_labels_mapping(labels_coords: list[tuple[int, int]]) -> dict[tuple[
     return labels_mapping
 
 
-class SOM(BaseEstimator, ClusterMixin):
+class SOM(ClusterMixin, BaseEstimator):
     """Class to fit and visualize a Self-Organizing Map (SOM).
 
     The implementation uses MiniSom from minisom. Read more in the
@@ -75,6 +78,21 @@ class SOM(BaseEstimator, ClusterMixin):
             instance used by `np.random`.
     """
 
+    _parameter_constraints: ClassVar[dict[str, list[object]]] = {
+        'n_columns': [Interval(Integral, 1, None, closed='left'), None],
+        'n_rows': [Interval(Integral, 1, None, closed='left'), None],
+        'sigma': [Interval(Real, 0.0, None, closed='neither')],
+        'learning_rate': [Interval(Real, 0.0, None, closed='neither')],
+        'decay_function': [
+            StrOptions({'inverse_decay_to_zero', 'linear_decay_to_zero', 'asymptotic_decay'}),
+            callable,
+        ],
+        'neighborhood_function': [StrOptions({'gaussian', 'mexican_hat', 'bubble', 'triangle'})],
+        'topology': [StrOptions({'rectangular', 'hexagonal'})],
+        'activation_distance': [StrOptions({'euclidean', 'cosine', 'manhattan', 'chebyshev'}), callable],
+        'random_state': ['random_state'],
+    }
+
     def __init__(
         self: Self,
         n_columns: int | None = None,
@@ -113,6 +131,7 @@ class SOM(BaseEstimator, ClusterMixin):
         )
         return np.array(neighbors, dtype=int).reshape(-1, 2)
 
+    @_fit_context(prefer_skip_nested_validation=True)
     def fit(self: Self, X: npt.ArrayLike, y: npt.ArrayLike | None = None, **fit_params: object) -> Self:
         """Train the self-organizing map.
 
@@ -158,7 +177,7 @@ class SOM(BaseEstimator, ClusterMixin):
         if sparse.issparse(X):
             msg = 'SOM needs dense input, since MiniSom does not accept sparse data.'
             raise TypeError(msg)
-        X_scaled = minmax_scale(check_array(X, dtype=np.float32))
+        X_scaled = minmax_scale(validate_data(self, X, dtype=np.float32))
 
         # Initialize size
         n_neurons = 5 * np.sqrt(X_scaled.shape[0])

@@ -237,7 +237,7 @@ class DensityDistributor(BaseDistributor):
 
             # Calculate density
             n_minority_pairs = (n_minority_samples - 1) * n_minority_samples if n_minority_samples > 1 else 1
-            mean_distances = euclidean_distances(X[mask]).sum() / n_minority_pairs
+            mean_distances = euclidean_distances(X[np.flatnonzero(mask)]).sum() / n_minority_pairs
             with catch_warnings():
                 filterwarnings('ignore')
                 density = n_minority_samples / (mean_distances**self.distances_exponent_)

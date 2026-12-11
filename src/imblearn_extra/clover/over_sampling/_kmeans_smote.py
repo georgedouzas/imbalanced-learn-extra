@@ -191,6 +191,10 @@ class KMeansSMOTE(ClusterOverSampler):
         self.raise_error = raise_error
         self.n_jobs = n_jobs
 
+    def _accepts_sparse(self: Self) -> bool:
+        """Return that the sampler accepts sparse input, since SMOTE and k-means do."""
+        return True
+
     def _check_estimators(self: Self, X: FeatureArray, y: TargetArray) -> Self:
         """Check various estimators."""
         # Check oversampler

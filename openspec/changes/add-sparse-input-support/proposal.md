@@ -34,3 +34,4 @@ scikit-learn 1.9 added `set_config(sparse_interface="sparray")` and plans to mak
 
 - `gsmote/geometric_smote.py`, `clover/over_sampling/_cluster.py`, `clover/clusterer/_som.py`, and the SOM-based
   samplers.
+- `pyproject.toml` and the lock file, for the `scipy>=1.11.0` and `scikit-learn>=1.6.1` floors.

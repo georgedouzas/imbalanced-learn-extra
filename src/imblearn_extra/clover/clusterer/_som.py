@@ -9,6 +9,7 @@ from typing import Self
 import numpy as np
 import numpy.typing as npt
 from minisom import MiniSom
+from scipy import sparse
 from sklearn.base import BaseEstimator, ClusterMixin
 from sklearn.metrics.pairwise import euclidean_distances
 from sklearn.preprocessing import minmax_scale
@@ -146,11 +147,17 @@ class SOM(BaseEstimator, ClusterMixin):
 
         Returns:
             The object itself.
+
+        Raises:
+            TypeError: If `X` is sparse, since MiniSom needs dense data.
         """
         # Check random state
         self.random_state_ = check_random_state(self.random_state).randint(low=np.iinfo(np.int32).max)
 
         # Check and normalize input data
+        if sparse.issparse(X):
+            msg = 'SOM needs dense input, since MiniSom does not accept sparse data.'
+            raise TypeError(msg)
         X_scaled = minmax_scale(check_array(X, dtype=np.float32))
 
         # Initialize size

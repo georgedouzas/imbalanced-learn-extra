@@ -7,6 +7,7 @@ import numpy as np
 import pytest
 from imblearn.over_sampling import SMOTE, SVMSMOTE, BorderlineSMOTE, RandomOverSampler
 from imblearn.pipeline import make_pipeline
+from scipy import sparse
 from sklearn.base import clone
 from sklearn.cluster import KMeans
 from sklearn.datasets import make_classification
@@ -58,6 +59,12 @@ CLUSTER_OVERSAMPLERS = [
     KMeansSMOTE(random_state=RANDOM_STATE),
     SOMO(random_state=RANDOM_STATE),
     GeometricSOMO(random_state=RANDOM_STATE),
+]
+SPARSE_TYPES = [sparse.csr_matrix, sparse.csc_matrix, sparse.csr_array, sparse.csc_array]
+SPARSE_OVERSAMPLERS = [sampler for sampler in CLUSTER_OVERSAMPLERS if not isinstance(sampler, SOMO | GeometricSOMO)]
+DENSE_OVERSAMPLERS = [
+    *[sampler for sampler in CLUSTER_OVERSAMPLERS if isinstance(sampler, SOMO | GeometricSOMO)],
+    ClusterOverSampler(SMOTE(random_state=RANDOM_STATE), clusterer=SOM(random_state=RANDOM_STATE)),
 ]
 
 
@@ -449,3 +456,21 @@ def test_fit_resample_n_jobs(sampler):
     X_res2, y_res2 = clone(sampler).set_params(n_jobs=2).fit_resample(X, y)
     np.testing.assert_array_equal(X_res1, X_res2)
     np.testing.assert_array_equal(y_res1, y_res2)
+
+
+@pytest.mark.parametrize('sampler', SPARSE_OVERSAMPLERS)
+@pytest.mark.parametrize('sparse_type', SPARSE_TYPES)
+def test_fit_resample_sparse(sampler, sparse_type):
+    """Test that sparse input gives balanced classes in the same sparse type and format."""
+    X_sparse = sparse_type(X_bin)
+    X_res, y_res = clone(sampler).fit_resample(X_sparse, y_bin)
+    assert type(X_res) is sparse_type
+    assert X_res.format == X_sparse.format
+    assert Counter(y_res) == {0: 1600, 1: 1600}
+
+
+@pytest.mark.parametrize('sampler', DENSE_OVERSAMPLERS)
+def test_fit_resample_sparse_rejected(sampler):
+    """Test that a sampler without sparse support rejects sparse input, naming itself."""
+    with pytest.raises(TypeError, match=f'{type(sampler).__name__} needs dense input'):
+        clone(sampler).fit_resample(sparse.csr_matrix(X_bin), y_bin)

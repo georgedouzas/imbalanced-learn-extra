@@ -2,8 +2,11 @@
 
 import numpy as np
 import pytest
+from minisom import MiniSom
+from numpy.testing import assert_allclose
 from scipy import sparse
 from sklearn.datasets import make_classification
+from sklearn.preprocessing import minmax_scale
 
 from imblearn_extra.clover.clusterer import SOM, generate_labels_mapping
 
@@ -11,6 +14,13 @@ GRIDS = [(4, 4), (3, 6), (6, 3), (2, 5)]
 RANDOM_STATE = 5
 X, _ = make_classification(random_state=RANDOM_STATE, n_samples=1000)
 X_UNIFORM = np.random.RandomState(RANDOM_STATE).uniform(size=(2000, 2))
+MINISOM_SETTINGS = [
+    {},
+    {'sigma_decay_function': 'inverse_decay_to_one'},
+    {'sigma_decay_function': 'linear_decay_to_one'},
+    {'init': 'pca'},
+    {'n_iterations': 50},
+]
 
 
 def _unit_distance_pairs(som):
@@ -23,6 +33,28 @@ def _unit_distance_pairs(som):
         for unit2 in units[index + 1 :]
         if np.isclose(np.hypot(xx[unit1] - xx[unit2], yy[unit1] - yy[unit2]), 1.0)
     }
+
+
+def _minisom_weights(som, X):
+    """Return the weights of a MiniSom trained directly with the settings and seed of the fitted SOM."""
+    algorithm = MiniSom(
+        x=som.n_rows_,
+        y=som.n_columns_,
+        input_len=X.shape[1],
+        sigma=som.sigma,
+        learning_rate=som.learning_rate,
+        decay_function=som.decay_function,
+        neighborhood_function=som.neighborhood_function,
+        topology=som.topology,
+        activation_distance=som.activation_distance,
+        random_seed=som.random_state_,
+        sigma_decay_function=som.sigma_decay_function,
+    )
+    X_scaled = minmax_scale(X.astype(np.float32))
+    if som.init == 'pca':
+        algorithm.pca_weights_init(X_scaled)
+    algorithm.train(X_scaled, som.n_iterations)
+    return algorithm.get_weights()
 
 
 def test_generate_labels_mapping():
@@ -79,3 +111,17 @@ def test_fit_neighbors_full_grid(topology, n_pairs):
     som = SOM(n_rows=n_rows, n_columns=n_columns, topology=topology, random_state=RANDOM_STATE).fit(X_UNIFORM)
     assert len(som.labels_mapping_) == n_rows * n_columns
     assert len(som.neighbors_) == n_pairs
+
+
+@pytest.mark.parametrize('settings', MINISOM_SETTINGS)
+def test_fit_minisom_settings(settings):
+    """Test that the decay, initialization, and iteration settings reach MiniSom."""
+    som = SOM(n_rows=4, n_columns=4, random_state=RANDOM_STATE, **settings).fit(X)
+    assert_allclose(som.algorithm_.get_weights(), _minisom_weights(som, X))
+
+
+def test_fit_num_iteration_overrides_n_iterations():
+    """Test that a num_iteration passed to fit overrides n_iterations."""
+    som = SOM(n_rows=4, n_columns=4, random_state=RANDOM_STATE, n_iterations=10).fit(X, num_iteration=50)
+    expected = SOM(n_rows=4, n_columns=4, random_state=RANDOM_STATE, n_iterations=50).fit(X)
+    assert_allclose(som.algorithm_.get_weights(), expected.algorithm_.get_weights())

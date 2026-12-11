@@ -5,15 +5,19 @@ from copy import deepcopy
 
 import numpy as np
 import pytest
-from imblearn.over_sampling import SMOTE, SVMSMOTE, BorderlineSMOTE, RandomOverSampler
+from imblearn.over_sampling import SMOTE, SMOTENC, SVMSMOTE, BorderlineSMOTE, RandomOverSampler
 from imblearn.pipeline import make_pipeline
 from scipy import sparse
 from sklearn.base import clone
 from sklearn.cluster import KMeans
+from sklearn.compose import ColumnTransformer
 from sklearn.datasets import make_classification
+from sklearn.decomposition import PCA
 from sklearn.exceptions import FitFailedWarning
+from sklearn.feature_selection import SelectKBest
 from sklearn.model_selection import GridSearchCV
 from sklearn.neighbors import NearestNeighbors
+from sklearn.preprocessing import OneHotEncoder, StandardScaler
 from sklearn.tree import DecisionTreeClassifier
 from sklearn.utils import check_random_state
 
@@ -30,6 +34,7 @@ from imblearn_extra.clover.over_sampling import (
     generate_in_cluster,
     modify_nn,
 )
+from imblearn_extra.gsmote import GeometricSMOTE
 
 RANDOM_STATE = 1
 X, y = make_classification(
@@ -44,6 +49,15 @@ X, y = make_classification(
 COUNTS = Counter(y)
 X_bin, y_bin = make_classification(random_state=RANDOM_STATE, n_samples=2000, weights=[0.8, 0.2], flip_y=0)
 X_bal, y_bal = make_classification(random_state=RANDOM_STATE, n_samples=200, weights=[0.5, 0.5], flip_y=0)
+N_COMPONENTS = 2
+CATEGORIES = np.array(['A', 'B', 'C'], dtype=object)
+X_mixed = np.hstack(
+    [CATEGORIES[check_random_state(RANDOM_STATE).randint(3, size=(X_bin.shape[0], 1))], X_bin[:, :2].astype(object)],
+)
+CATEGORICAL_TRANSFORMER = ColumnTransformer(
+    [('categories', OneHotEncoder(sparse_output=False), [0])],
+    remainder='passthrough',
+)
 CLUSTERER = KMeans(n_clusters=5, n_init=1, random_state=RANDOM_STATE)
 OVERSAMPLERS = [
     RandomOverSampler(random_state=RANDOM_STATE),
@@ -65,6 +79,11 @@ SPARSE_OVERSAMPLERS = [sampler for sampler in CLUSTER_OVERSAMPLERS if not isinst
 DENSE_OVERSAMPLERS = [
     *[sampler for sampler in CLUSTER_OVERSAMPLERS if isinstance(sampler, SOMO | GeometricSOMO)],
     ClusterOverSampler(SMOTE(random_state=RANDOM_STATE), clusterer=SOM(random_state=RANDOM_STATE)),
+]
+TRANSFORMERS = [PCA(n_components=N_COMPONENTS, random_state=RANDOM_STATE), SelectKBest(k=N_COMPONENTS)]
+MIXED_OVERSAMPLERS = [
+    SMOTENC([0], random_state=RANDOM_STATE),
+    GeometricSMOTE(categorical_features=[0], random_state=RANDOM_STATE),
 ]
 
 
@@ -474,3 +493,52 @@ def test_fit_resample_sparse_rejected(sampler):
     """Test that a sampler without sparse support rejects sparse input, naming itself."""
     with pytest.raises(TypeError, match=f'{type(sampler).__name__} needs dense input'):
         clone(sampler).fit_resample(sparse.csr_matrix(X_bin), y_bin)
+
+
+@pytest.mark.parametrize('oversampler', MIXED_OVERSAMPLERS)
+def test_fit_resample_mixed(oversampler):
+    """Test that mixed data is clustered in the transformer's space and resampled in the original one."""
+    sampler = ClusterOverSampler(
+        oversampler,
+        clusterer=CLUSTERER,
+        transformer=CATEGORICAL_TRANSFORMER,
+        random_state=RANDOM_STATE,
+    )
+    X_res, y_res = sampler.fit_resample(X_mixed, y_bin)
+    assert X_res.shape[1] == X_mixed.shape[1]
+    assert np.array_equal(X_res[: X_mixed.shape[0]], X_mixed)
+    assert set(X_res[:, 0]) <= set(CATEGORIES)
+    assert Counter(y_res) == {0: 1600, 1: 1600}
+
+
+@pytest.mark.parametrize('transformer', TRANSFORMERS)
+def test_fit_resample_transformer(transformer):
+    """Test that the clusterer works in the transformer's space, fitted with the targets."""
+    sampler = ClusterOverSampler(
+        SMOTE(random_state=RANDOM_STATE),
+        clusterer=CLUSTERER,
+        transformer=transformer,
+        random_state=RANDOM_STATE,
+    )
+    X_res, _ = sampler.fit_resample(X_bin, y_bin)
+    assert sampler.clusterer_.n_features_in_ == N_COMPONENTS
+    assert X_res.shape[1] == X_bin.shape[1]
+    assert np.array_equal(X_res[: X_bin.shape[0]], X_bin)
+
+
+def test_fit_resample_strings_rejected():
+    """Test that strings are rejected when the oversampler does not accept them."""
+    sampler = ClusterOverSampler(
+        SMOTE(random_state=RANDOM_STATE),
+        clusterer=CLUSTERER,
+        transformer=CATEGORICAL_TRANSFORMER,
+    )
+    with pytest.raises(ValueError, match='could not convert string to float'):
+        sampler.fit_resample(X_mixed, y_bin)
+
+
+def test_fit_resample_pipeline_deprecated():
+    """Test that a pipeline as oversampler warns and points to the transformer parameter."""
+    sampler = ClusterOverSampler(make_pipeline(StandardScaler(), SMOTE(random_state=RANDOM_STATE)), clusterer=CLUSTERER)
+    with pytest.warns(FutureWarning, match='transformer'):
+        sampler.fit_resample(X_bin, y_bin)

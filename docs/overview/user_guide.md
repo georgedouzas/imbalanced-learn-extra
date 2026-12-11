@@ -2,6 +2,7 @@
 [imbalanced-learn]: <http://imbalanced-learn.org/stable/>
 [BorderlineSMOTE]: <https://imbalanced-learn.org/stable/references/generated/imblearn.over_sampling.BorderlineSMOTE.html>
 [SMOTE]: <https://imbalanced-learn.org/stable/references/generated/imblearn.over_sampling.SMOTE.html>
+[SMOTENC]: <https://imbalanced-learn.org/stable/references/generated/imblearn.over_sampling.SMOTENC.html>
 [KMeans]:  <https://scikit-learn.org/stable/modules/generated/sklearn.cluster.KMeans.html>
 [DBSCAN]:  <https://scikit-learn.org/stable/modules/generated/sklearn.cluster.DBSCAN.html>
 
@@ -72,6 +73,38 @@ and [DBSCAN] as the clustering algorithm:
 
 Additionally, if the clusterer supports a neighboring structure for the clusters through a `neighbors_` attribute, then it can
 be used to generate inter-cluster artificial data similarly to SOMO[^1] and G-SOMO[^3] algorithms.
+
+### Clustering mixed data
+
+Clusterers need numeric data, while oversamplers such as [SMOTENC] and `GeometricSMOTE` with `categorical_features` handle
+categories themselves. The parameter `transformer` of the `ClusterOverSampler` maps the data to the space the clusterer and the
+distributor work in, while the oversampler generates samples from the original features. Strings are accepted only when the
+oversampler accepts them:
+
+```python
+>>> import numpy as np
+>>> from sklearn.cluster import KMeans
+>>> from sklearn.compose import ColumnTransformer
+>>> from sklearn.preprocessing import OneHotEncoder
+>>> from imblearn.over_sampling import SMOTENC
+>>> rng = np.random.RandomState(0)
+>>> X_mixed = np.empty((100, 3), dtype=object)
+>>> X_mixed[:, 0] = rng.choice(['red', 'green', 'blue'], size=100)
+>>> X_mixed[:, 1:] = rng.normal(size=(100, 2))
+>>> y_mixed = np.array([0] * 80 + [1] * 20)
+>>> transformer = ColumnTransformer([('colors', OneHotEncoder(), [0])], remainder='passthrough')
+>>> kmeans_smotenc = ClusterOverSampler(
+...     oversampler=SMOTENC(categorical_features=[0], random_state=5),
+...     clusterer=KMeans(n_clusters=3, random_state=5),
+...     transformer=transformer,
+... )
+>>> X_resampled, y_resampled = kmeans_smotenc.fit_resample(X_mixed, y_mixed)
+>>> print(sorted(Counter(y_resampled).items()))
+[(np.int64(0), 80), (np.int64(1), 80)]
+```
+
+The transformer is fitted on the data and the targets. Passing a `Pipeline` as the `oversampler` is deprecated, since it
+generates the samples in the transformed space and returns the original samples transformed.
 
 ### Adjusting the distribution of generated samples
 

@@ -28,4 +28,5 @@
 ## Impact
 
 - `src/imblearn_extra/clover/over_sampling/_cluster.py` and its subclasses.
-- Depends on `extend-gsmote-categorical-features` for `GeometricSMOTE` with column names and the `'auto'` detection.
+- `src/imblearn_extra/gsmote/geometric_smote.py`, which declares the string tag when categorical features are given.
+- `GeometricSMOTE` with column names and the `'auto'` detection follows from `extend-gsmote-categorical-features`.

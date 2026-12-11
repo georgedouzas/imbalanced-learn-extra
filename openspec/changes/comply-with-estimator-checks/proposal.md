@@ -19,7 +19,8 @@ passes, and 8 skips. Beyond the bugs filed separately, they show these complianc
 ## What Changes
 
 - Declare `_parameter_constraints` for every estimator with `Interval`, `StrOptions`, and `HasMethods`, remove the
-  manual checks they replace, and wrap the overridden `fit` and `fit_resample` with `_fit_context`.
+  manual checks they replace, and wrap the overridden `fit` methods with `_fit_context`. `ClusterOverSampler`'s
+  `fit_resample` inherits it from the base class once its override is gone.
 - Swap the mixin order of `SOM` and validate with `validate_data` in `SOM` and `DensityDistributor`.
 - Validate `GeometricSMOTE` input as numeric when `categorical_features` is `None`.
 - Remove the private imports, letting `ClusterOverSampler` rely on the base class's `fit_resample`.

@@ -5,14 +5,16 @@
 
 from __future__ import annotations
 
-from typing import Self
+from numbers import Integral
+from typing import ClassVar, Self
 
 import numpy as np
 from imblearn.over_sampling import SMOTE
+from imblearn.over_sampling.base import BaseOverSampler
 from sklearn.base import clone
 from sklearn.cluster import KMeans, MiniBatchKMeans
 from sklearn.neighbors import NearestNeighbors
-from sklearn.utils import check_scalar
+from sklearn.utils._param_validation import Interval, RealNotInt
 
 from .. import FeatureArray, TargetArray
 from ..distribution._density import DensityDistributor
@@ -171,6 +173,22 @@ class KMeansSMOTE(ClusterOverSampler):
         More 0 samples: True
     """
 
+    _parameter_constraints: ClassVar[dict[str, list[object]]] = {
+        **BaseOverSampler._parameter_constraints,
+        'k_neighbors': SMOTE._parameter_constraints['k_neighbors'],
+        'kmeans_estimator': [
+            Interval(Integral, 1, None, closed='left'),
+            Interval(RealNotInt, 0.0, 1.0, closed='both'),
+            KMeans,
+            MiniBatchKMeans,
+            None,
+        ],
+        'imbalance_ratio_threshold': DensityDistributor._parameter_constraints['filtering_threshold'],
+        'distances_exponent': DensityDistributor._parameter_constraints['distances_exponent'],
+        'raise_error': ['boolean'],
+        'n_jobs': [Integral, None],
+    }
+
     def __init__(
         self: Self,
         sampling_strategy: dict[int, int] | str = 'auto',
@@ -207,32 +225,17 @@ class KMeansSMOTE(ClusterOverSampler):
         # Check clusterer
         if self.kmeans_estimator is None:
             self.clusterer_ = MiniBatchKMeans(random_state=self.random_state_, n_init='auto')
-        elif isinstance(self.kmeans_estimator, int):
-            check_scalar(self.kmeans_estimator, 'kmeans_estimator', int, min_val=1)
+        elif isinstance(self.kmeans_estimator, KMeans | MiniBatchKMeans):
+            self.clusterer_ = clone(self.kmeans_estimator)
+        elif isinstance(self.kmeans_estimator, Integral):
             self.clusterer_ = MiniBatchKMeans(
                 n_clusters=self.kmeans_estimator,
                 random_state=self.random_state_,
                 n_init='auto',
             )
-        elif isinstance(self.kmeans_estimator, float):
-            check_scalar(
-                self.kmeans_estimator,
-                'kmeans_estimator',
-                float,
-                min_val=0.0,
-                max_val=1.0,
-            )
+        else:
             n_clusters = round((X.shape[0] - 1) * self.kmeans_estimator + 1)
             self.clusterer_ = MiniBatchKMeans(n_clusters=n_clusters, random_state=self.random_state, n_init='auto')
-        elif isinstance(self.kmeans_estimator, KMeans | MiniBatchKMeans):
-            self.clusterer_ = clone(self.kmeans_estimator)
-        else:
-            msg = (
-                'Parameter `kmeans_estimator` should be either `None` or the number of clusters '
-                'or a float in the [0.0, 1.0] range equal to the number of clusters over the number '
-                'of samples or an instance of either `KMeans` or `MiniBatchKMeans` class.'
-            )
-            raise TypeError(msg)
 
         # Check distributor
         self.distributor_ = DensityDistributor(

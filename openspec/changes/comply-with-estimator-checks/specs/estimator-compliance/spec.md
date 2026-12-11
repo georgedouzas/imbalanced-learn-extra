@@ -22,17 +22,25 @@ Every public estimator SHALL declare `_parameter_constraints` for all of its par
 
 ### Requirement: Numeric validation without categorical features
 
-`GeometricSMOTE` SHALL reject non-numeric input with a `TypeError` at validation when `categorical_features` is `None`.
+`GeometricSMOTE` SHALL validate its input as numeric when `categorical_features` is `None`, so non-numeric input is
+rejected at validation.
 
 #### Scenario: String data without categorical features
 
 - **WHEN** an object array of strings is passed without `categorical_features`
+- **THEN** a `ValueError` saying the string could not be converted to float is raised before any sample is generated
+
+#### Scenario: Non-convertible objects without categorical features
+
+- **WHEN** an object array holding a value that is neither a string nor a number is passed without
+  `categorical_features`
 - **THEN** a `TypeError` is raised before any sample is generated
 
 ### Requirement: Public dependency API only
 
 The package SHALL import only public names of scikit-learn and imbalanced-learn, with the private `_fit_context`
-decorator as the one exception the scikit-learn contract expects.
+decorator and the constraint classes of `sklearn.utils._param_validation` as the exceptions the scikit-learn contract
+expects.
 
 #### Scenario: No private imbalanced-learn import
 

@@ -6,13 +6,15 @@
 from __future__ import annotations
 
 from math import sqrt
-from typing import Self
+from numbers import Integral
+from typing import ClassVar, Self
 
 import numpy as np
 from imblearn.over_sampling import SMOTE
+from imblearn.over_sampling.base import BaseOverSampler
 from sklearn.base import clone
 from sklearn.neighbors import NearestNeighbors
-from sklearn.utils import check_scalar
+from sklearn.utils._param_validation import Interval, RealNotInt
 
 from .. import FeatureArray, TargetArray
 from ..clusterer import SOM
@@ -156,6 +158,20 @@ class SOMO(ClusterOverSampler):
         More 0 samples: True
     """
 
+    _parameter_constraints: ClassVar[dict[str, list[object]]] = {
+        **BaseOverSampler._parameter_constraints,
+        'k_neighbors': SMOTE._parameter_constraints['k_neighbors'],
+        'som_estimator': [
+            Interval(Integral, 1, None, closed='left'),
+            Interval(RealNotInt, 0.0, 1.0, closed='both'),
+            SOM,
+            None,
+        ],
+        'distribution_ratio': DensityDistributor._parameter_constraints['distribution_ratio'],
+        'raise_error': ['boolean'],
+        'n_jobs': [Integral, None],
+    }
+
     def __init__(
         self: Self,
         sampling_strategy: dict[int, int] | str = 'auto',
@@ -190,23 +206,14 @@ class SOMO(ClusterOverSampler):
         # Check clusterer and number of clusters
         if self.som_estimator is None:
             self.clusterer_ = SOM(random_state=self.random_state_)
-        elif isinstance(self.som_estimator, int):
-            check_scalar(self.som_estimator, 'som_estimator', int, min_val=1)
-            n = round(sqrt(self.som_estimator))
-            self.clusterer_ = SOM(n_columns=n, n_rows=n, random_state=self.random_state_)
-        elif isinstance(self.som_estimator, float):
-            check_scalar(self.som_estimator, 'som_estimator', float, min_val=0, max_val=1)
-            n = round(sqrt((X.shape[0] - 1) * self.som_estimator + 1))
-            self.clusterer_ = SOM(n_columns=n, n_rows=n, random_state=self.random_state_)
         elif isinstance(self.som_estimator, SOM):
             self.clusterer_ = clone(self.som_estimator)
+        elif isinstance(self.som_estimator, Integral):
+            n = round(sqrt(self.som_estimator))
+            self.clusterer_ = SOM(n_columns=n, n_rows=n, random_state=self.random_state_)
         else:
-            msg = (
-                'Parameter `som_estimator` should be either `None` or the number of '
-                'clusters or a float in the [0.0, 1.0] range equal to the number of '
-                'clusters over the number of samples or an instance of the `SOM` class.'
-            )
-            raise TypeError(msg)
+            n = round(sqrt((X.shape[0] - 1) * self.som_estimator + 1))
+            self.clusterer_ = SOM(n_columns=n, n_rows=n, random_state=self.random_state_)
 
         # Check distributor
         self.distributor_ = DensityDistributor(

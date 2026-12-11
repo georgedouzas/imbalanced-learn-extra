@@ -7,11 +7,12 @@
 from __future__ import annotations
 
 from collections import Counter
-from typing import Self
+from typing import ClassVar, Self
 
 import numpy as np
-from sklearn.base import BaseEstimator
-from sklearn.utils import check_array, check_X_y
+from sklearn.base import BaseEstimator, _fit_context
+from sklearn.utils import Tags, check_array
+from sklearn.utils.validation import validate_data
 
 from .. import FeatureArray, InputData, InterDistribution, IntraDistribution, Labels, Neighbors, TargetArray, Targets
 
@@ -22,6 +23,15 @@ class BaseDistributor(BaseEstimator):
     A distributor sets the proportion of samples to be generated inside each cluster and between clusters. Warning: This
     class should not be used directly. Use the derive classes instead.
     """
+
+    _parameter_constraints: ClassVar[dict[str, list[object]]] = {}
+    _dtype: ClassVar[str | None] = None
+
+    def __sklearn_tags__(self: Self) -> Tags:
+        """Declare that the distributor accepts sparse input."""
+        tags = super().__sklearn_tags__()
+        tags.input_tags.sparse = True
+        return tags
 
     def _intra_distribute(
         self: Self,
@@ -104,6 +114,7 @@ class BaseDistributor(BaseEstimator):
             self._inter_distribute(X, y, labels, neighbors)
         return self
 
+    @_fit_context(prefer_skip_nested_validation=True)
     def fit(
         self: Self,
         X: InputData,
@@ -131,7 +142,7 @@ class BaseDistributor(BaseEstimator):
         # Check data
         X_array: FeatureArray
         y_array: TargetArray
-        X_array, y_array = check_X_y(X, y, dtype=None, accept_sparse=['csr', 'csc'])
+        X_array, y_array = validate_data(self, X, y, dtype=self._dtype, accept_sparse=['csr', 'csc'])
 
         # Set statistics
         counts: dict[int, int] = dict(Counter(y_array))

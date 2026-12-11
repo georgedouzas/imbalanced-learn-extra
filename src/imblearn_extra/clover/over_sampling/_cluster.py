@@ -8,22 +8,21 @@ from __future__ import annotations
 import warnings
 from collections import Counter, OrderedDict
 from collections.abc import Callable
-from typing import Self
+from numbers import Integral
+from typing import ClassVar, Self
 
 import numpy as np
 from imblearn.over_sampling import RandomOverSampler
 from imblearn.over_sampling.base import BaseOverSampler
 from imblearn.pipeline import Pipeline
 from imblearn.utils import check_sampling_strategy
-from imblearn.utils._validation import ArraysTransformer
 from joblib import Parallel, delayed
 from scipy import sparse
-from sklearn.base import ClusterMixin, TransformerMixin, clone
+from sklearn.base import ClusterMixin, TransformerMixin, _fit_context, clone
 from sklearn.exceptions import FitFailedWarning
 from sklearn.neighbors import NearestNeighbors
-from sklearn.preprocessing import label_binarize
 from sklearn.utils import Tags, check_random_state, get_tags
-from sklearn.utils.multiclass import check_classification_targets
+from sklearn.utils._param_validation import HasMethods
 
 from .. import FeatureArray, InputData, InterDistribution, IntraDistribution, Labels, MultiLabel, TargetArray, Targets
 from ..distribution import DensityDistributor
@@ -397,6 +396,16 @@ class ClusterOverSampler(BaseOverSampler):
         Resampled dataset shape Counter({0: 90, 1: 90})
     """
 
+    _parameter_constraints: ClassVar[dict[str, list[object]]] = {
+        **BaseOverSampler._parameter_constraints,
+        'sampling_strategy': [*BaseOverSampler._parameter_constraints['sampling_strategy'], None],
+        'oversampler': [HasMethods(['fit_resample'])],
+        'clusterer': [HasMethods(['fit']), None],
+        'distributor': [HasMethods(['fit_distribute']), None],
+        'raise_error': ['boolean'],
+        'n_jobs': [Integral, None],
+    }
+
     def __init__(
         self: Self,
         oversampler: BaseOverSampler,
@@ -426,6 +435,7 @@ class ClusterOverSampler(BaseOverSampler):
         clusterer_accepts_sparse = self.clusterer is None or get_tags(self.clusterer).input_tags.sparse
         return bool(get_tags(self.oversampler).input_tags.sparse and clusterer_accepts_sparse)
 
+    @_fit_context(prefer_skip_nested_validation=True)
     def fit(self: Self, X: InputData, y: Targets) -> Self:
         """Check inputs and statistics of the sampler.
 
@@ -446,45 +456,6 @@ class ClusterOverSampler(BaseOverSampler):
         X_array, y_array, _ = self._check_X_y(X, y)
         self._check(X_array, y_array)
         return self
-
-    def fit_resample(
-        self: Self,
-        X: InputData,
-        y: Targets,
-        **fit_params: object,
-    ) -> tuple[InputData, Targets]:
-        """Resample the dataset.
-
-        Args:
-            X:
-                Matrix containing the data which have to be sampled.
-            y:
-                Corresponding label for each sample in X.
-            **fit_params:
-                Parameters passed to the fit method of the clusterer.
-
-        Returns:
-            X_resampled:
-                The array containing the resampled data.
-            y_resampled:
-                The corresponding label of resampled data.
-        """
-        check_classification_targets(y)
-        arrays_transformer = ArraysTransformer(X, y)
-        X_array: FeatureArray
-        y_array: TargetArray
-        X_array, y_array, binarize_y = self._check_X_y(X, y)
-
-        self._check(X_array, y_array)
-        if not any(self.sampling_strategy_.values()):
-            output = (X_array, y_array)
-        else:
-            output = self._fit(X_array, y_array, **fit_params)._fit_resample(X_array, y_array)
-
-        y_ = label_binarize(y=output[1], classes=np.unique(y_array)) if binarize_y else output[1]
-
-        X_, y_ = arrays_transformer.transform(output[0], y_)
-        return (X_, y_)
 
     def _cluster_sample(
         self: Self,
@@ -602,6 +573,14 @@ class ClusterOverSampler(BaseOverSampler):
         y: TargetArray,
         **fit_params: object,
     ) -> tuple[FeatureArray, TargetArray]:
+        """Fit the clusterer and the distributor, then generate the samples inside and between clusters."""
+        self._check(X, y)
+        if not any(self.sampling_strategy_.values()):
+            return X, y
+        return self._fit(X, y, **fit_params)._generate_samples(X, y)
+
+    def _generate_samples(self: Self, X: FeatureArray, y: TargetArray) -> tuple[FeatureArray, TargetArray]:
+        """Generate the samples inside and between clusters, following the fitted distribution."""
 
         # Split the samples of each class across clusters and cluster pairs
         intra_counts, inter_counts = _apportion_samples(

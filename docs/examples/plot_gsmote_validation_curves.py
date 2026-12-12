@@ -17,7 +17,7 @@ from sklearn.metrics import make_scorer
 from sklearn.model_selection import validation_curve
 from sklearn.tree import DecisionTreeClassifier
 
-from imblearn_extra.gsmote import GeometricSMOTE
+from imblearn_extra.tabular.gsmote import GeometricSMOTE
 
 RANDOM_STATE = 10
 SCORER = make_scorer(geometric_mean_score)

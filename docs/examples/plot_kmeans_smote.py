@@ -16,7 +16,7 @@ from sklearn.ensemble import GradientBoostingClassifier
 from sklearn.metrics import f1_score
 from sklearn.model_selection import train_test_split
 
-from imblearn_extra.clover.over_sampling import KMeansSMOTE
+from imblearn_extra.tabular.clover import KMeansSMOTE
 
 RANDOM_STATE = 2
 OVERSAMPLERS = [

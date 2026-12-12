@@ -25,9 +25,18 @@ from sklearn.utils import Tags, check_random_state, get_tags
 from sklearn.utils._param_validation import HasMethods
 from sklearn.utils.validation import validate_data
 
-from .. import FeatureArray, InputData, InterDistribution, IntraDistribution, Labels, MultiLabel, TargetArray, Targets
-from ..distribution import DensityDistributor
-from ..distribution.base import BaseDistributor
+from ..._types import (
+    FeatureArray,
+    InputData,
+    InterDistribution,
+    IntraDistribution,
+    Labels,
+    MultiLabel,
+    TargetArray,
+    Targets,
+)
+from ._density import DensityDistributor
+from ._distribution import BaseDistributor
 
 
 def _seed(estimator: BaseOverSampler, seed: int) -> BaseOverSampler:
@@ -375,7 +384,7 @@ class ClusterOverSampler(BaseOverSampler):
             A fitted clone of the `clusterer` parameter or `None` when a
             clusterer is not given.
 
-        distributor_ (imblearn_extra.clover.distribution.base.BaseDistributor):
+        distributor_ (imblearn_extra.tabular.clover.BaseDistributor):
             A fitted clone of the `distributor` parameter or a fitted instance of
             the `DensityDistributor` when a distributor is not given.
 
@@ -396,7 +405,7 @@ class ClusterOverSampler(BaseOverSampler):
     Examples:
         >>> import numpy as np
         >>> from collections import Counter
-        >>> from imblearn_extra.clover.over_sampling import ClusterOverSampler
+        >>> from imblearn_extra.tabular.clover import ClusterOverSampler
         >>> from sklearn.datasets import make_classification
         >>> from sklearn.cluster import KMeans
         >>> from imblearn.over_sampling import SMOTE

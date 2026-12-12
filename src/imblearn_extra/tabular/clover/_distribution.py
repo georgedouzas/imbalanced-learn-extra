@@ -14,7 +14,16 @@ from sklearn.base import BaseEstimator, _fit_context
 from sklearn.utils import Tags, check_array
 from sklearn.utils.validation import validate_data
 
-from .. import FeatureArray, InputData, InterDistribution, IntraDistribution, Labels, Neighbors, TargetArray, Targets
+from ..._types import (
+    FeatureArray,
+    InputData,
+    InterDistribution,
+    IntraDistribution,
+    Labels,
+    Neighbors,
+    TargetArray,
+    Targets,
+)
 
 
 class BaseDistributor(BaseEstimator):
@@ -28,9 +37,10 @@ class BaseDistributor(BaseEstimator):
     _dtype: ClassVar[str | None] = None
 
     def __sklearn_tags__(self: Self) -> Tags:
-        """Declare that the distributor accepts sparse input."""
+        """Declare that the distributor accepts sparse input, and strings when it does not require numeric data."""
         tags = super().__sklearn_tags__()
         tags.input_tags.sparse = True
+        tags.input_tags.string = self._dtype is None
         return tags
 
     def _intra_distribute(

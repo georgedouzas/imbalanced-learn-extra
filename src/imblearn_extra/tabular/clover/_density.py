@@ -16,8 +16,8 @@ import numpy as np
 from sklearn.metrics.pairwise import euclidean_distances
 from sklearn.utils._param_validation import Interval, StrOptions
 
-from .. import FeatureArray, Labels, MultiLabel, Neighbors, TargetArray
-from .base import BaseDistributor
+from ..._types import FeatureArray, Labels, MultiLabel, Neighbors, TargetArray
+from ._distribution import BaseDistributor
 
 
 class DensityDistributor(BaseDistributor):
@@ -120,7 +120,7 @@ class DensityDistributor(BaseDistributor):
 
     Examples:
         >>> import numpy as np
-        >>> from imblearn_extra.clover.distribution import DensityDistributor
+        >>> from imblearn_extra.tabular.clover import DensityDistributor
         >>> from sklearn.datasets import load_iris
         >>> from sklearn.cluster import KMeans
         >>> from imblearn.datasets import make_imbalance

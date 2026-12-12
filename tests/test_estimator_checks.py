@@ -10,10 +10,8 @@ from sklearn.cluster import KMeans
 from sklearn.utils.estimator_checks import parametrize_with_checks
 
 PUBLIC_MODULES = [
-    'imblearn_extra.gsmote',
-    'imblearn_extra.clover.over_sampling',
-    'imblearn_extra.clover.clusterer',
-    'imblearn_extra.clover.distribution',
+    'imblearn_extra.tabular.gsmote',
+    'imblearn_extra.tabular.clover',
 ]
 REQUIRED_PARAMS = {
     'ClusterOverSampler': {'oversampler': SMOTE(random_state=0), 'clusterer': KMeans(n_clusters=2, random_state=0)},

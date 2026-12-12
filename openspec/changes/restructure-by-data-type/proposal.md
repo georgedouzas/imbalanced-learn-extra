@@ -48,7 +48,7 @@ their names under `tabular`. The current layout also breaks the constitution in 
 ## Impact
 
 - Every public import path changes, and code importing an old path fails in the release that ships this change. The
-  changelog maps each old path to the new one.
+  user guide maps each old path to the new one.
 - No behavior or output changes.
 - The pending changes follow the new layout:
   - `add-text-oversampling` puts its runtime and errors in the top-level modules `_llm.py` and `_errors.py` instead of

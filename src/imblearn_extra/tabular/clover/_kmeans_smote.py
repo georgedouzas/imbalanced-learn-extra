@@ -16,9 +16,9 @@ from sklearn.cluster import KMeans, MiniBatchKMeans
 from sklearn.neighbors import NearestNeighbors
 from sklearn.utils._param_validation import Interval, RealNotInt
 
-from .. import FeatureArray, TargetArray
-from ..distribution._density import DensityDistributor
+from ..._types import FeatureArray, TargetArray
 from ._cluster import ClusterOverSampler
+from ._density import DensityDistributor
 
 
 class KMeansSMOTE(ClusterOverSampler):
@@ -156,8 +156,8 @@ class KMeansSMOTE(ClusterOverSampler):
         clusterer_ (sklearn.cluster.KMeans | sklearn.cluster.MiniBatchKMeans):
             A fitted `sklearn.cluster.KMeans` or `sklearn.cluster.MiniBatchKMeans` instance.
 
-        distributor_ (imblearn_extra.clover.distribution.DensityDistributor):
-            A fitted `imblearn_extra.clover.distribution.DensityDistributor` instance.
+        distributor_ (imblearn_extra.tabular.clover.DensityDistributor):
+            A fitted `imblearn_extra.tabular.clover.DensityDistributor` instance.
 
         labels_ (Labels):
             Cluster labels of each sample.
@@ -174,7 +174,7 @@ class KMeansSMOTE(ClusterOverSampler):
     Examples:
         >>> from collections import Counter
         >>> from sklearn.datasets import make_classification
-        >>> from imblearn_extra.clover.over_sampling import KMeansSMOTE
+        >>> from imblearn_extra.tabular.clover import KMeansSMOTE
         >>> X, y = make_classification(n_samples=1000, n_classes=3, weights=[0.6, 0.3, 0.1],
         ...     n_informative=4, n_clusters_per_class=2, random_state=0)
         >>> print(sorted(Counter(y.tolist()).items()))

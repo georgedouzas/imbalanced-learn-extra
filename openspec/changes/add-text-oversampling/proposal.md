@@ -47,7 +47,10 @@ and the benchmark. Prompt optimization (`add-prompt-optimization`) and embedding
 
 ## Impact
 
-- New subpackage `src/imblearn_extra/text/` and the shared runtime in `src/imblearn_extra/core/`.
+- New data-type subpackage `src/imblearn_extra/text/` with the family `imblearn_extra.text.generation`, and the shared
+  runtime and named errors in the top-level private modules `src/imblearn_extra/_llm.py` and
+  `src/imblearn_extra/_errors.py`, with the errors re-exported from `imblearn_extra`.
+- Depends on `restructure-by-data-type` for the layout.
 - The default install gains no dependency, since the LLM and the embedder are callables the caller passes.
 - Network calls happen only inside the callables the caller supplies, so tests use fakes and recorded responses.
 - `add-prompt-optimization`, `add-embedding-oversampler`, and `add-llm-tabular-oversampler` build on this change.

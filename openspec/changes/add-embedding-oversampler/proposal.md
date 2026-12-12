@@ -33,7 +33,8 @@ other generator. That brings SMOTE, Geometric SMOTE, and Simplicial SMOTE to tex
 
 ## Impact
 
-- New modules in `src/imblearn_extra/text/`, which `add-text-oversampling` creates.
+- New family `imblearn_extra.text.embedding` in the `text` subpackage, which `add-text-oversampling` creates.
+  `InterpolationGenerator` imports the generator interface from the public surface of `imblearn_extra.text.generation`.
 - Depends on `add-text-oversampling` for the generator interface and the shared LLM runtime.
 - The inner oversampler can be any library or imbalanced-learn oversampler, including `SimplicialSMOTE` once
   `add-simplicial-smote` lands.

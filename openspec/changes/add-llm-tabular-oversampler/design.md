@@ -1,8 +1,9 @@
 ## Context
 
-The shared runtime in `core`, added by `add-text-oversampling`, holds the LLM protocol, the budget, and the cache.
-`add-prompt-optimization` adds the prompt optimizer interface and the TextGrad adapter. EPIC's prompt rules are balanced classes, grouping by class, CSV, consistent
-formatting, and unique variable tokens.
+The shared runtime in the top-level `_llm.py`, added by `add-text-oversampling`, holds the LLM protocol, the budget, and
+the cache. `add-prompt-optimization` adds the prompt optimizer interface and the TextGrad adapter in the top-level
+`_prompt_optimization.py`. EPIC's prompt rules are balanced classes, grouping by class, CSV, consistent formatting, and
+unique variable tokens.
 
 ## Goals / Non-Goals
 

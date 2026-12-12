@@ -1,13 +1,13 @@
 ## 1. Training dynamics
 
-- [ ] 1.1 Add the private module `src/imblearn_extra/curation/_dynamics.py` that collects per-checkpoint class probabilities from `staged_predict_proba` or `partial_fit`
+- [ ] 1.1 Add the private module `src/imblearn_extra/tabular/curation/_dynamics.py` that collects per-checkpoint class probabilities from `staged_predict_proba` or `partial_fit`
 - [ ] 1.2 Compute confidence and aleatoric uncertainty and test them against hand-computed values
 
 ## 2. Meta-sampler
 
 - [ ] 2.1 Add `CuratedOverSampler` with `oversampler`, `estimator`, `confidence_threshold`, `uncertainty_threshold`, `max_rounds`, and `random_state`
 - [ ] 2.2 Implement the refill loop and the warning when `max_rounds` stops it
-- [ ] 2.3 Add the named errors for an unsupported estimator and for a sampler that does not append, in the errors module
+- [ ] 2.3 Add the named errors for an unsupported estimator and for a sampler that does not append, in the top-level `_errors.py`
 
 ## 3. Verification
 

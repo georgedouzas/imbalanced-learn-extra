@@ -28,6 +28,8 @@ adds only what optimization needs on top of the shared loop.
 - Each optimization step starts from the best-scoring prompt so far, not the last one, and after `n_iterations` steps
   the prompt of the class stays fixed.
 - Texts accepted in earlier rounds are kept whatever prompt wrote them, since they passed the filters.
+- The optimizer interface and `TextGradPromptOptimizer` are shared by the text and the tabular samplers, so they live
+  in the top-level `_prompt_optimization.py` and are re-exported from `imblearn_extra`.
 - `TextGradPromptOptimizer` wraps a TextGrad engine the caller builds. The prompt is a TextGrad variable, the loss is a
   textual critique built from the feedback, and the step is TextGrad's optimizer step. GEPA is a possible second
   adapter behind its own extra.

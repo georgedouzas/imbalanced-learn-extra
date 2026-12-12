@@ -27,7 +27,8 @@ robust to noise. No package offers it as an imbalanced-learn sampler.
 
 ## Impact
 
-- New subpackage `src/imblearn_extra/curation/` with tests under `tests/curation/`.
+- New family `src/imblearn_extra/tabular/curation/` with tests under `tests/tabular/curation/`. Depends on
+  `restructure-by-data-type` for the layout.
 - No new runtime dependency. The default estimator is scikit-learn's `HistGradientBoostingClassifier`, whose staged
   predictions give the checkpoints.
 - Registers its estimators in the estimator-check harness that `comply-with-estimator-checks` adds, so they pass

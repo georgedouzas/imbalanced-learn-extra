@@ -26,8 +26,9 @@ regression, so this method is missing from the Python ecosystem.
 
 ## Impact
 
-- New module in `src/imblearn_extra/gsmote/`, and a refactor that moves the geometric generation of `GeometricSMOTE`
-  into a private module both classes use. The behavior of `GeometricSMOTE` stays the same, which its tests confirm.
+- New module in `src/imblearn_extra/tabular/gsmote/`, re-exported from `imblearn_extra.tabular.gsmote`, and a refactor
+  that moves the geometric generation of `GeometricSMOTE` into a private module both classes use. The behavior of
+  `GeometricSMOTE` stays the same, which its tests confirm.
 - The sampler bypasses imbalanced-learn's target check, which rejects continuous targets, and keeps the `fit_resample`
   contract so it works in an imbalanced-learn `Pipeline`.
 - Registers its estimators in the estimator-check harness that `comply-with-estimator-checks` adds, so they pass

@@ -3,6 +3,7 @@
 import numpy as np
 import pytest
 from sklearn.datasets import make_classification
+from sklearn.utils.estimator_checks import parametrize_with_checks
 
 from imblearn_extra.tabular.clover import BaseDistributor
 
@@ -24,3 +25,9 @@ def test_fit(n_samples, n_classes, weights):
     np.testing.assert_array_equal(distributor.neighbors_, np.empty((0, 2)))
     assert distributor.intra_distribution_ == {(0, class_label): 1.0 for class_label in range(1, n_classes)}
     assert distributor.inter_distribution_ == {}
+
+
+@parametrize_with_checks([BaseDistributor()])
+def test_sklearn_checks(estimator, check):
+    """Test that the estimator passes the checks of scikit-learn."""
+    check(estimator)

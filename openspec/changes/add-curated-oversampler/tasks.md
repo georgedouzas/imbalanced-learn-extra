@@ -7,7 +7,7 @@
 
 - [ ] 2.1 Add `CuratedOverSampler` with `oversampler`, `estimator`, `confidence_threshold`, `uncertainty_threshold`, `max_rounds`, and `random_state`
 - [ ] 2.2 Implement the refill loop and the warning when `max_rounds` stops it
-- [ ] 2.3 Add the named errors for an unsupported estimator and for a sampler that does not append, in the top-level `_errors.py`
+- [ ] 2.3 Add the named errors for an unsupported estimator and for a sampler that does not append, in the top-level `errors.py`
 
 ## 3. Verification
 

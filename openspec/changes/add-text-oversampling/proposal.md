@@ -21,8 +21,9 @@ and the benchmark. Prompt optimization (`add-prompt-optimization`) and embedding
 - Add `TextOverSampler`, which takes raw texts and labels and returns them with synthetic minority texts appended. It
   embeds the texts with a caller-supplied `embedder`, asks a `generator` for candidates of each class the sampling
   strategy names, keeps the candidates that pass every filter of `filters`, and repeats for at most `max_rounds`.
-- Add the generator interface: an object with `generate(context, target_class, n_samples)` returning a list of strings,
-  where the context holds the real texts, their labels and embeddings, the embedder, and the random state.
+- Add the generator interface: a scikit-learn estimator with `fit(X, y)` on the real texts and
+  `generate(target_class, n_samples)` returning a list of strings. The sampler clones it, seeds it from its own
+  `random_state`, and fits it, as `ClusterOverSampler` does with its inner estimators.
 - Add `PromptGenerator`, which writes a few-shot prompt from `n_seed_examples` real texts of the target class with a
   `template` and asks a caller-supplied `llm` callable for new texts.
 - Add the filter interface and three default filters:
@@ -31,8 +32,8 @@ and the benchmark. Prompt optimization (`add-prompt-optimization`) and embedding
   - `NoveltyFilter`, the candidate's embedding is not a near duplicate of a real or an already accepted text,
   - `SupportFilter`, its distance to the nearest real texts of the class stays within the spread of the class.
 - Record every candidate with its class, round, outcome, and the filter that rejected it in `history_`.
-- Add the shared LLM runtime used by every LLM-based component: the LLM protocol, a call budget, and an optional
-  response cache.
+- Add the shared LLM runtime used by every LLM-based component: the LLM protocol, a call budget, and response caching
+  through a joblib `memory` as in scikit-learn.
 
 ## Capabilities
 
@@ -40,7 +41,7 @@ and the benchmark. Prompt optimization (`add-prompt-optimization`) and embedding
 
 - `text-oversampling`: oversampling of text classification data with a pluggable generator, filtered for label
   fidelity, novelty, and support.
-- `llm-generation-runtime`: the caller-supplied LLM protocol, the call budget, and the response cache shared by the
+- `llm-generation-runtime`: the caller-supplied LLM protocol, the call budget, and the response caching shared by the
   LLM-based components.
 
 ### Modified Capabilities
@@ -48,8 +49,8 @@ and the benchmark. Prompt optimization (`add-prompt-optimization`) and embedding
 ## Impact
 
 - New data-type subpackage `src/imblearn_extra/text/` with the family `imblearn_extra.text.generation`, and the shared
-  runtime and named errors in the top-level private modules `src/imblearn_extra/_llm.py` and
-  `src/imblearn_extra/_errors.py`, with the errors re-exported from `imblearn_extra`.
+  runtime and named errors in the top-level public modules `src/imblearn_extra/utils.py` and
+  `src/imblearn_extra/errors.py`, with the errors re-exported from `imblearn_extra`.
 - Depends on `restructure-by-data-type` for the layout.
 - The default install gains no dependency, since the LLM and the embedder are callables the caller passes.
 - Network calls happen only inside the callables the caller supplies, so tests use fakes and recorded responses.

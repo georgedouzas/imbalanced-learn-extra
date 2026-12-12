@@ -1,3 +1,5 @@
 """Novel oversampling algorithms implementations."""
 
-__all__: list[str] = []
+from .errors import CallBudgetExhaustedError, InvalidOutputError
+
+__all__: list[str] = ['CallBudgetExhaustedError', 'InvalidOutputError']

@@ -7,8 +7,16 @@ from numpy.testing import assert_allclose
 from scipy import sparse
 from sklearn.datasets import make_classification
 from sklearn.preprocessing import minmax_scale
+from sklearn.utils.estimator_checks import parametrize_with_checks
 
 from imblearn_extra.tabular.clover import SOM, generate_labels_mapping
+
+EXPECTED_FAILED_CHECKS = {
+    'check_clustering': (
+        'The check sets n_clusters to match three blobs, which a map cannot do: its units split the blobs and the '
+        'adjusted Rand score stays below the threshold.'
+    ),
+}
 
 GRIDS = [(4, 4), (3, 6), (6, 3), (2, 5)]
 RANDOM_STATE = 5
@@ -125,3 +133,9 @@ def test_fit_num_iteration_overrides_n_iterations():
     som = SOM(n_rows=4, n_columns=4, random_state=RANDOM_STATE, n_iterations=10).fit(X, num_iteration=50)
     expected = SOM(n_rows=4, n_columns=4, random_state=RANDOM_STATE, n_iterations=50).fit(X)
     assert_allclose(som.algorithm_.get_weights(), expected.algorithm_.get_weights())
+
+
+@parametrize_with_checks([SOM(random_state=RANDOM_STATE)], expected_failed_checks=lambda _: EXPECTED_FAILED_CHECKS)
+def test_sklearn_checks(estimator, check):
+    """Test that the estimator passes the checks of scikit-learn."""
+    check(estimator)

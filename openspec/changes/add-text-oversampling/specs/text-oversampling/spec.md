@@ -12,9 +12,9 @@ the original texts and labels followed by the accepted synthetic texts and their
 
 ### Requirement: Pluggable generator
 
-The sampler SHALL obtain candidates only by calling `generate(context, target_class, n_samples)` on a clone of
-`generator`, with a context holding the real texts, their labels and embeddings, the embedder, and the random state,
-and SHALL raise a named error naming the missing method when `generator` has no `generate`.
+The sampler SHALL obtain candidates only by calling `generate(target_class, n_samples)` on a clone of `generator`
+fitted on the real texts and labels, seeded from the sampler's `random_state` when its own is `None`, and SHALL raise
+`InvalidParameterError` naming the missing methods when `generator` has no `fit` or no `generate`.
 
 #### Scenario: A custom generator is used
 
@@ -24,7 +24,7 @@ and SHALL raise a named error naming the missing method when `generator` has no 
 ### Requirement: Prompt generator
 
 `PromptGenerator` SHALL build each prompt from `template` and `n_seed_examples` real texts of the target class drawn
-with the context's random state, and SHALL obtain texts only through the `llm` callable the caller passes.
+with its `random_state`, and SHALL obtain texts only through the `llm` callable the caller passes.
 
 #### Scenario: Seed texts come from the target class
 

@@ -3,7 +3,7 @@
 ### Requirement: Held-out validation split
 
 When `validation_size` is set, `TextOverSampler` SHALL split the real texts of each minority class, with
-`random_state`, into texts the generator may see and validation texts that never appear in the generator's context.
+`random_state`, into texts the generator is fitted on and validation texts that never reach the generator.
 
 #### Scenario: Validation texts never reach the model
 

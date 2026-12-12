@@ -231,7 +231,7 @@ class GeometricSMOTE(BaseOverSampler):
         >>> import numpy as np
         >>> from collections import Counter
         >>> from sklearn.datasets import make_classification
-        >>> from imblearn_extra.tabular.gsmote import GeometricSMOTE # doctest: +NORMALIZE_WHITESPACE
+        >>> from imblearn_extra.tabular.smote import GeometricSMOTE # doctest: +NORMALIZE_WHITESPACE
         >>> np.set_printoptions(legacy='1.25')
         >>> X, y = make_classification(n_classes=2, class_sep=2,
         ... weights=[0.1, 0.9], n_informative=3, n_redundant=1, flip_y=0,

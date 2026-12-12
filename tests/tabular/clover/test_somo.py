@@ -5,11 +5,19 @@ from math import sqrt
 
 import pytest
 from imblearn.over_sampling import SMOTE
+from imblearn.utils.estimator_checks import parametrize_with_checks as parametrize_with_imblearn_checks
 from sklearn.base import clone
 from sklearn.cluster import AgglomerativeClustering
 from sklearn.datasets import make_classification
+from sklearn.utils.estimator_checks import parametrize_with_checks
 
 from imblearn_extra.tabular.clover import SOM, SOMO, DensityDistributor
+
+PANDAS_SPARSE_REASON = (
+    'imbalanced-learn runs this check on every sampler that accepts dataframes, ignoring the sparse tag, while the '
+    'self-organizing map needs dense data.'
+)
+EXPECTED_FAILED_CHECKS = {'check_samplers_pandas_sparse': PANDAS_SPARSE_REASON}
 
 RANDOM_STATE = 2
 X, y = make_classification(
@@ -178,3 +186,15 @@ def test_fit_resample_binary_default():
     X_bin, y_bin = make_classification(500, weights=[0.9, 0.1], random_state=0)
     _, y_res = SOMO(random_state=0).fit_resample(X_bin, y_bin)
     assert len(set(Counter(y_res).values())) == 1
+
+
+@parametrize_with_checks([SOMO_OVERSAMPLER], expected_failed_checks=lambda _: EXPECTED_FAILED_CHECKS)
+def test_sklearn_checks(estimator, check):
+    """Test that the estimator passes the checks of scikit-learn."""
+    check(estimator)
+
+
+@parametrize_with_imblearn_checks([SOMO_OVERSAMPLER], expected_failed_checks=lambda _: EXPECTED_FAILED_CHECKS)
+def test_imblearn_checks(estimator, check):
+    """Test that the sampler passes the checks of imbalanced-learn."""
+    check(estimator)

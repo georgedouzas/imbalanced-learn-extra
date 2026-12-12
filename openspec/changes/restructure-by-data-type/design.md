@@ -19,7 +19,7 @@ The constitution asks for a `core` subpackage for shared leaves, and the maintai
 **Goals:**
 
 - Imports grouped by data type, then by algorithm family: `from imblearn_extra.tabular.clover import KMeansSMOTE` and
-  `from imblearn_extra.tabular.gsmote import GeometricSMOTE`, and later `from imblearn_extra.text import ...`.
+  `from imblearn_extra.tabular.smote import GeometricSMOTE`, and later `from imblearn_extra.text import ...`.
 - Shared modules flat at the top level, and no import between data types.
 
 **Non-Goals:**
@@ -38,7 +38,7 @@ The constitution asks for a `core` subpackage for shared leaves, and the maintai
     _types.py                     shared type aliases
     tabular/
       __init__.py                 docstring only
-      gsmote/
+      smote/
         __init__.py               GeometricSMOTE, make_geometric_sample, SELECTION_STRATEGIES
         _geometric_smote.py
       clover/
@@ -46,7 +46,7 @@ The constitution asks for a `core` subpackage for shared leaves, and the maintai
         _cluster.py               ClusterOverSampler and its helpers
         _kmeans_smote.py
         _somo.py
-        _gsomo.py                 imports GeometricSMOTE from imblearn_extra.tabular.gsmote
+        _gsomo.py                 imports GeometricSMOTE from imblearn_extra.tabular.smote
         _som.py                   SOM, generate_labels_mapping
         _distribution.py          BaseDistributor
         _density.py               DensityDistributor
@@ -56,14 +56,14 @@ The constitution asks for a `core` subpackage for shared leaves, and the maintai
   private modules, so `KMeansSMOTE`, `SOM`, and `DensityDistributor` all import from `imblearn_extra.tabular.clover`.
 - `tabular` re-exports nothing, since the constitution forbids a parent from re-exporting a subpackage's surface a
   second time. New tabular families, such as simplicial SMOTE or the generative samplers, become sibling subpackages.
-- `clover` imports `GeometricSMOTE` from the public surface of `tabular.gsmote`. Imports between families of one data
-  type are allowed when they go through the public surface and form no cycle, so `gsmote` never imports `clover`.
+- `clover` imports `GeometricSMOTE` from the public surface of `tabular.smote`. Imports between families of one data
+  type are allowed when they go through the public surface and form no cycle, so `smote` never imports `clover`.
   Imports between data types stay forbidden.
 - `BaseDistributor` is re-exported, since a caller can pass their own distributor to `ClusterOverSampler` and is
   expected to subclass it.
 - The old paths are removed without a deprecation period. The maintainer chose a clean break over shims, which would
   re-export every name a second time for two releases.
-- The top-level `_errors.py` is not created here, since no named exception exists yet. `add-text-oversampling`
+- The top-level `errors.py` is not created here, since no named exception exists yet. `add-text-oversampling`
   creates it with its first errors.
 - The constitution amendment redefines a principle, so its version goes from 1.0.0 to 2.0.0.
 

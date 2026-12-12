@@ -1,4 +1,4 @@
-"""Tests suite for `gsmote`."""
+"""Tests suite for `smote`."""
 
 from pathlib import Path
 

@@ -35,6 +35,7 @@ from ..._types import (
     TargetArray,
     Targets,
 )
+from ...utils import seed_unseeded
 from ._density import DensityDistributor
 from ._distribution import BaseDistributor
 
@@ -608,8 +609,8 @@ class ClusterOverSampler(BaseOverSampler):
 
         # Seed the inner estimators that have no seed of their own
         for estimator in (self.oversampler_, self.clusterer_):
-            if estimator is not None and estimator.get_params(deep=False).get('random_state', 0) is None:
-                estimator.set_params(random_state=self.random_state_.randint(np.iinfo(np.int32).max))
+            if estimator is not None:
+                seed_unseeded(estimator, self.random_state_)
 
         return self
 

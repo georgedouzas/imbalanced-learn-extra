@@ -1,0 +1,31 @@
+## ADDED Requirements
+
+### Requirement: LLM protocol
+
+The runtime SHALL define an LLM as a callable taking a prompt and a number of samples and returning a list of strings,
+and SHALL validate the returned value, raising a named error that states the expected type when it is wrong.
+
+#### Scenario: Wrong return type
+
+- **WHEN** an LLM callable returns a string instead of a list of strings
+- **THEN** a named error is raised that names the callable and the expected return type
+
+### Requirement: Call budget
+
+Every component that calls an LLM SHALL accept `max_calls` and SHALL stop calling the LLM when it is reached, and the
+sampler that uses the component SHALL stop generating and warn with the number of samples obtained per class.
+
+#### Scenario: Budget exhausted
+
+- **WHEN** the budget is reached before the sampling strategy is met
+- **THEN** no further LLM call happens and a warning reports the obtained counts
+
+### Requirement: Response cache
+
+The runtime SHALL accept an optional cache mapping from a prompt and a sample index to a response, so a run with the
+same prompts and cache reproduces its outputs without calling the LLM.
+
+#### Scenario: Cached rerun
+
+- **WHEN** a sampler runs twice with the same data, `random_state`, and a filled cache
+- **THEN** the second run makes no LLM call and returns the same output

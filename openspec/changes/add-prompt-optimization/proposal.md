@@ -1,0 +1,44 @@
+## Why
+
+`TextOverSampler` (`add-text-oversampling`) writes minority texts with a `PromptGenerator` and a fixed prompt. Li et al.
+(EMNLP 2023, <https://aclanthology.org/2023.emnlp-main.647>) found that models trained on synthetic texts trail models
+trained on real data, and more so as the task gets more subjective, so a fixed or zero-shot prompt is not enough. The
+generation prompt has to be tuned against the real data of the task.
+
+TextGrad (Yuksekgonul et al., Nature 2025, <https://www.nature.com/articles/s41586-025-08661-4>) optimizes a prompt by
+backpropagating textual feedback from a loss. Gen-n-Val (<https://arxiv.org/abs/2506.04676>) uses it to refine
+image-generation prompts. No published method optimizes the prompt of a text oversampler against the downstream
+classifier, so this change is a new algorithm and a candidate for a publication.
+
+Prompt optimization is one setting of one generator, not a sampler of its own. The feedback it learns from, though, is
+useful to any generator with settings worth tuning, so the sampler builds it once for every generator.
+
+## What Changes
+
+- `TextOverSampler` gains `validation_size`, which splits the real texts of each minority class, with `random_state`,
+  into texts the generator may see and validation texts that never reach it.
+- After each round, the sampler builds a feedback report and passes it to the generator's `refine(feedback)` when the
+  generator has one. The report holds the loss, the minority recall on the validation split of the proxy classifier
+  retrained on real and accepted texts, the misclassified validation texts, the rejected candidates with the filter that
+  rejected them, and acceptance and diversity statistics.
+- `PromptGenerator` gains `prompt_optimizer` and `n_iterations`. Its `refine` asks the optimizer for a better prompt per
+  class, starting from the best-scoring prompt so far, and later rounds use the best-scoring prompt.
+- Add the prompt optimizer interface and `TextGradPromptOptimizer`, the TextGrad adapter, behind the optional extra
+  `textgrad`.
+
+## Capabilities
+
+### New Capabilities
+
+- `prompt-optimization`: optimization of a generator's prompt per class against the feedback of held-out real texts.
+
+### Modified Capabilities
+
+- `text-oversampling`: adds the validation split and the feedback report passed to generators that refine.
+
+## Impact
+
+- Depends on `add-text-oversampling` for `TextOverSampler`, `PromptGenerator`, and the shared runtime.
+- New optional extra `textgrad` for the adapter. The default install gains no dependency.
+- `add-llm-tabular-oversampler` reuses the optimizer interface and the adapter.
+- Tests use fakes and recorded TextGrad responses, without network access.

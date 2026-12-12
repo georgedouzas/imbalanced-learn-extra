@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 from sklearn.datasets import make_classification
 
-from imblearn_extra.clover.distribution.base import BaseDistributor
+from imblearn_extra.tabular.clover import BaseDistributor
 
 
 @pytest.mark.parametrize(("n_samples", "n_classes", "weights"), [(20, 2, [0.8, 0.2]), (10, 3, [0.6, 0.2, 0.2])])

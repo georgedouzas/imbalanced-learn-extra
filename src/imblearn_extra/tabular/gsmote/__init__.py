@@ -5,6 +5,6 @@ A geometrically enhanced drop-in replacement for SMOTE. It is compatible with sc
 
 from __future__ import annotations
 
-from .geometric_smote import SELECTION_STRATEGIES, GeometricSMOTE, make_geometric_sample
+from ._geometric_smote import SELECTION_STRATEGIES, GeometricSMOTE, make_geometric_sample
 
 __all__: list[str] = ['SELECTION_STRATEGIES', 'GeometricSMOTE', 'make_geometric_sample']

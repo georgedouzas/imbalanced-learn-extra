@@ -19,6 +19,26 @@
 - The Geometric SMOTE algorithm as a geometrically enhanced drop-in replacement for SMOTE, that handles numerical as well as
 categorical features.
 
+The algorithms are grouped by the type of data they oversample, and then by algorithm family. Both families above work
+on tabular data, so they are imported from `imblearn_extra.tabular.clover` and `imblearn_extra.tabular.gsmote`.
+
+## Migrating from 0.3
+
+Version 0.4.0 moved every public name. The old paths were removed without a deprecation period, so each import needs
+the change below.
+
+| Old import path | New import path |
+| --- | --- |
+| `imblearn_extra.clover.over_sampling` | `imblearn_extra.tabular.clover` |
+| `imblearn_extra.clover.clusterer` | `imblearn_extra.tabular.clover` |
+| `imblearn_extra.clover.distribution` | `imblearn_extra.tabular.clover` |
+| `imblearn_extra.clover.distribution.base` | `imblearn_extra.tabular.clover` |
+| `imblearn_extra.gsmote` | `imblearn_extra.tabular.gsmote` |
+| `imblearn_extra.gsmote.geometric_smote` | `imblearn_extra.tabular.gsmote` |
+
+For example, `from imblearn_extra.clover.over_sampling import KMeansSMOTE` becomes
+`from imblearn_extra.tabular.clover import KMeansSMOTE`.
+
 ## Clustering-based oversamping
 
 Initially, we generate multi-class imbalanced data represented by the imput data `X` and targets `y`:
@@ -31,7 +51,7 @@ Initially, we generate multi-class imbalanced data represented by the imput data
 [(np.int64(0), 10), (np.int64(1), 10), (np.int64(2), 80)]
 ```
 
-Below we provided some examples of the `imblearn_extra.clover` functionality.
+Below we provided some examples of the `imblearn_extra.tabular.clover` functionality.
 
 ### KMeans-SMOTE algorithm
 
@@ -39,7 +59,7 @@ KMeans-SMOTE[^2] algorithm is a combination of [KMeans] clusterer and [SMOTE] ov
 `KMeansSMOTE` class. We initialize it with the default parameters and use it to resample the data:
 
 ```python
->>> from imblearn_extra.clover.over_sampling import KMeansSMOTE
+>>> from imblearn_extra.tabular.clover import KMeansSMOTE
 >>> kmeans_smote = KMeansSMOTE(random_state=5)
 >>> X_resampled, y_resampled = kmeans_smote.fit_resample(X, y)
 >>> print(sorted(Counter(y_resampled).items()))
@@ -95,7 +115,7 @@ and [DBSCAN] as the clustering algorithm:
 ```python
 >>> from sklearn.cluster import DBSCAN
 >>> from imblearn.over_sampling import BorderlineSMOTE
->>> from imblearn_extra.clover.over_sampling import ClusterOverSampler
+>>> from imblearn_extra.tabular.clover import ClusterOverSampler
 >>> dbscan_bsmote = ClusterOverSampler(oversampler=BorderlineSMOTE(random_state=5), clusterer=DBSCAN())
 >>> X_resampled, y_resampled = dbscan_bsmote.fit_resample(X, y)
 >>> print(sorted(Counter(y_resampled).items()))
@@ -155,7 +175,7 @@ DensityDistributor()
 The `DensityDistributor` objects can be parametrized:
 
 ```python
->>> from imblearn_extra.clover.distribution import DensityDistributor
+>>> from imblearn_extra.tabular.clover import DensityDistributor
 >>> distributor = DensityDistributor(distances_exponent=0)
 ```
 
@@ -208,7 +228,7 @@ Initially, we generate multi-class imbalanced data represented by the input data
 We can use `GeometricSMOTE` to resample the data:
 
 ```python
->>> from imblearn_extra.gsmote import GeometricSMOTE
+>>> from imblearn_extra.tabular.gsmote import GeometricSMOTE
 >>> geometric_smote = GeometricSMOTE()
 >>> X_resampled, y_resampled = geometric_smote.fit_resample(X, y)
 >>> from collections import Counter

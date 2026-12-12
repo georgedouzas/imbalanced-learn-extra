@@ -21,11 +21,11 @@ from sklearn.preprocessing import OneHotEncoder, StandardScaler
 from sklearn.tree import DecisionTreeClassifier
 from sklearn.utils import check_random_state
 
-from imblearn_extra.clover.clusterer import SOM
-from imblearn_extra.clover.distribution import DensityDistributor
-from imblearn_extra.clover.over_sampling import (
+from imblearn_extra.tabular.clover import (
+    SOM,
     SOMO,
     ClusterOverSampler,
+    DensityDistributor,
     GeometricSOMO,
     KMeansSMOTE,
     clone_modify,
@@ -34,7 +34,7 @@ from imblearn_extra.clover.over_sampling import (
     generate_in_cluster,
     modify_nn,
 )
-from imblearn_extra.gsmote import GeometricSMOTE
+from imblearn_extra.tabular.gsmote import GeometricSMOTE
 
 RANDOM_STATE = 1
 X, y = make_classification(

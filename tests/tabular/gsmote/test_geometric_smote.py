@@ -14,7 +14,7 @@ from sklearn.neighbors import NearestNeighbors
 from sklearn.preprocessing import OneHotEncoder
 from sklearn.utils import check_random_state
 
-from imblearn_extra.gsmote import SELECTION_STRATEGIES, GeometricSMOTE, make_geometric_sample
+from imblearn_extra.tabular.gsmote import SELECTION_STRATEGIES, GeometricSMOTE, make_geometric_sample
 
 RND_SEED = 0
 RANDOM_STATE = check_random_state(RND_SEED)

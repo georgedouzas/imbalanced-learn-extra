@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 from sklearn.base import clone
 
-from imblearn_extra.clover.distribution._density import DensityDistributor
+from imblearn_extra.tabular.clover import DensityDistributor
 
 X = np.array(
     [

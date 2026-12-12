@@ -70,6 +70,6 @@ The constitution asks for a `core` subpackage for shared leaves, and the maintai
 ## Risks / Trade-offs
 
 - Every import in the documentation, examples, and downstream code changes, and downstream code breaks on upgrade.
-  The migration table in the changelog limits the cost, since each fix is a one-line import change.
+  The migration table in the user guide limits the cost, since each fix is a one-line import change.
 - One flat `tabular` namespace grows with every new tabular sampler. Private modules keep the files small, and the
   user guide groups the samplers by family.

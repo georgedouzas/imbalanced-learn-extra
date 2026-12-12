@@ -5,28 +5,29 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from math import sqrt
 from numbers import Integral
 from typing import ClassVar, Self
 
 import numpy as np
-from imblearn.over_sampling import SMOTE
 from imblearn.over_sampling.base import BaseOverSampler
 from sklearn.base import clone
 from sklearn.neighbors import NearestNeighbors
 from sklearn.utils._param_validation import Interval, RealNotInt
 
-from .. import FeatureArray, TargetArray
-from ..clusterer import SOM
-from ..distribution._density import DensityDistributor
+from ..._types import FeatureArray, TargetArray
+from ..gsmote import GeometricSMOTE
 from ._cluster import ClusterOverSampler
+from ._density import DensityDistributor
+from ._som import SOM
 
 
-class SOMO(ClusterOverSampler):
-    """SOMO algorithm.
+class GeometricSOMO(ClusterOverSampler):
+    """Geometric SOMO algorithm.
 
-    Applies the SOM algorithm to the input space before applying SMOTE. Read
-    more in the [user_guide].
+    Applies the SOM algorithm to the input space before applying Geometric
+    SMOTE. Read more in the [user_guide].
 
     Args:
         sampling_strategy:
@@ -74,18 +75,53 @@ class SOMO(ClusterOverSampler):
             `sklearn.neighbors.base.KNeighborsMixin` that will be
             used to find the number of nearest neighbors.
 
+        truncation_factor:
+            The type of truncation. The values should be in the `[-1.0, 1.0]` range.
+
+        deformation_factor:
+            The type of geometry. The values should be in the `[0.0, 1.0]` range.
+
+        selection_strategy:
+            The type of Geometric SMOTE algorithm with the following options:
+            `'combined'`, `'majority'`, `'minority'`.
+
         som_estimator:
             Defines the SOM clusterer applied to the input space.
 
-            - If `None`, `SOM` is used which
-            tends to be better with large number of samples.
+            - If `None`, a `imblearn_extra.tabular.clover.SOM` instance with default parameters is used.
 
-            - If SOM object, then it is a `imblearn_extra.clover.clusterer.SOM` instance.
+            - If `imblearn_extra.tabular.clover.SOM` object then is used with the given parameters.
 
             - If `int`, the number of clusters to be used.
 
             - If `float`, the proportion of the number of clusters over the number
             of samples to be used.
+
+        imbalance_ratio_threshold:
+            The threshold of a filtered cluster. It can be any non-negative number or
+            `'auto'` to be calculated automatically.
+
+            - If `'auto'`, the filtering threshold is calculated from the imbalance
+            ratio of the target for the binary case or the maximum of the target's
+            imbalance ratios for the multiclass case.
+
+            - If `float` then it is manually set to this number.
+
+            Any cluster that has an imbalance ratio smaller than the filtering threshold is
+            identified as a filtered cluster and can be potentially used to generate
+            minority class instances. Higher values increase the number of filtered
+            clusters.
+
+        distances_exponent:
+            The exponent of the mean distance in the density calculation. It can be
+            any non-negative number or `'auto'` to be calculated automatically.
+
+            - If `'auto'` then it is set equal to the number of
+            features. Higher values make the calculation of density more sensitive
+            to the cluster's size i.e. clusters with large mean euclidean distance
+            between samples are penalized.
+
+            - If `float` then it is manually set to this number.
 
         distribution_ratio:
             The ratio of intra-cluster to inter-cluster generated samples. It is a
@@ -110,31 +146,31 @@ class SOMO(ClusterOverSampler):
             - If `-1` means using all processors.
 
     Attributes:
-        oversampler_ (imblearn.over_sampling.SMOTE):
-            A fitted `imblearn.over_sampling.SMOTE` instance.
+        oversampler_ (gsmote.GeometricSMOTE):
+            A fitted `gsmote.GeometricSMOTE` instance.
 
-        clusterer_ (imblearn_extra.clover.clusterer.SOM):
-            A fitted `imblearn_extra.clover.clusterer.SOM` instance.
+        clusterer_ (SOM):
+            A fitted `clovar.clusterer.SOM` instance.
 
-        distributor_ (imblearn_extra.clover.distribution.DensityDistributor):
-            A fitted `imblearn_extra.clover.distribution.DensityDistributor` instance.
+        distributor_ (imblearn_extra.tabular.clover.DensityDistributor):
+            A fitted `imblearn_extra.tabular.clover.DensityDistributor` instance.
 
         labels_ (Labels):
-            Cluster labels of each sample.
+            Labels of each sample.
 
         neighbors_ (Neighbors):
             An array that contains all neighboring pairs with each row being
             a unique neighboring pair.
 
-        random_state_ (np.random.RandomState):
-            An instance of `np.random.RandomState` class.
+        random_state_ (numpy.random.RandomState):
+            An instance of `numpy.random.RandomState` class.
 
         sampling_strategy_ (dict[int, int]):
             Actual sampling strategy.
 
     Examples:
         >>> import numpy as np
-        >>> from imblearn_extra.clover.over_sampling import SOMO # doctest: +SKIP
+        >>> from imblearn_extra.tabular.clover import GeometricSOMO # doctest: +SKIP
         >>> from sklearn.datasets import make_blobs
         >>> blobs = [100, 800, 100]
         >>> X, y  = make_blobs(blobs, centers=[(-10, 0), (0,0), (10, 0)])
@@ -143,8 +179,8 @@ class SOMO(ClusterOverSampler):
         >>> y = np.append(y, 0)
         >>> # Make this a binary classification problem
         >>> y = y == 1
-        >>> somo = SOMO(random_state=42) # doctest: +SKIP
-        >>> X_res, y_res = somo.fit_resample(X, y) # doctest: +SKIP
+        >>> gsomo = GeometricSOMO(random_state=42) # doctest: +SKIP
+        >>> X_res, y_res = gsomo.fit_resample(X, y) # doctest: +SKIP
         >>> # Find the number of new samples in the middle blob
         >>> right, left = X_res[:, 0] > -5, X_res[:, 0] < 5 # doctest: +SKIP
         >>> n_res_in_middle = (right & left).sum() # doctest: +SKIP
@@ -160,13 +196,18 @@ class SOMO(ClusterOverSampler):
 
     _parameter_constraints: ClassVar[dict[str, list[object]]] = {
         **BaseOverSampler._parameter_constraints,
-        'k_neighbors': SMOTE._parameter_constraints['k_neighbors'],
+        'k_neighbors': GeometricSMOTE._parameter_constraints['k_neighbors'],
+        'truncation_factor': GeometricSMOTE._parameter_constraints['truncation_factor'],
+        'deformation_factor': GeometricSMOTE._parameter_constraints['deformation_factor'],
+        'selection_strategy': GeometricSMOTE._parameter_constraints['selection_strategy'],
         'som_estimator': [
             Interval(Integral, 1, None, closed='left'),
             Interval(RealNotInt, 0.0, 1.0, closed='both'),
             SOM,
             None,
         ],
+        'imbalance_ratio_threshold': DensityDistributor._parameter_constraints['filtering_threshold'],
+        'distances_exponent': DensityDistributor._parameter_constraints['distances_exponent'],
         'distribution_ratio': DensityDistributor._parameter_constraints['distribution_ratio'],
         'raise_error': ['boolean'],
         'n_jobs': [Integral, None],
@@ -174,19 +215,31 @@ class SOMO(ClusterOverSampler):
 
     def __init__(
         self: Self,
-        sampling_strategy: dict[int, int] | str = 'auto',
+        sampling_strategy: dict[int, int] | str | float | Callable[[TargetArray], dict[int, int]] = 'auto',
         random_state: np.random.RandomState | int | None = None,
         k_neighbors: NearestNeighbors | int = 5,
+        truncation_factor: float = 1.0,
+        deformation_factor: float = 0.0,
+        selection_strategy: str = 'combined',
         som_estimator: SOM | int | float | None = None,
+        imbalance_ratio_threshold: float | str = 'auto',
+        distances_exponent: float | str = 'auto',
         distribution_ratio: float = 0.8,
         raise_error: bool = True,
         n_jobs: int | None = None,
     ) -> None:
-        self.sampling_strategy = sampling_strategy
+        self.sampling_strategy: dict[int, int] | str | float | Callable[[TargetArray], dict[int, int]] = (
+            sampling_strategy
+        )
         self.random_state = random_state
         self.k_neighbors = k_neighbors
+        self.truncation_factor = truncation_factor
+        self.deformation_factor = deformation_factor
+        self.selection_strategy = selection_strategy
         self.som_estimator = som_estimator
         self.distribution_ratio = distribution_ratio
+        self.imbalance_ratio_threshold = imbalance_ratio_threshold
+        self.distances_exponent = distances_exponent
         self.raise_error = raise_error
         self.n_jobs = n_jobs
 
@@ -195,19 +248,21 @@ class SOMO(ClusterOverSampler):
         return False
 
     def _accepts_strings(self: Self) -> bool:
-        """Return that the sampler rejects strings, since SMOTE needs numeric data."""
+        """Return that the sampler rejects strings, since its GeometricSMOTE has no categorical features."""
         return False
 
     def _check_estimators(self: Self, X: FeatureArray, y: TargetArray) -> Self:
         """Check various estimators."""
         # Check oversampler
-        self.oversampler_ = SMOTE(
+        self.oversampler_ = GeometricSMOTE(
             sampling_strategy=self.sampling_strategy,
             k_neighbors=self.k_neighbors,
+            truncation_factor=self.truncation_factor,
+            deformation_factor=self.deformation_factor,
+            selection_strategy=self.selection_strategy,
             random_state=self.random_state_,
         )
 
-        # Check clusterer and number of clusters
         if self.som_estimator is None:
             self.clusterer_ = SOM(random_state=self.random_state_)
         elif isinstance(self.som_estimator, SOM):
@@ -221,9 +276,9 @@ class SOMO(ClusterOverSampler):
 
         # Check distributor
         self.distributor_ = DensityDistributor(
+            filtering_threshold=self.imbalance_ratio_threshold,
+            distances_exponent=self.distances_exponent,
             distribution_ratio=self.distribution_ratio,
-            filtering_threshold=1,
-            distances_exponent=2,
         )
 
         return self

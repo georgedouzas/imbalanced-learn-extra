@@ -8,7 +8,7 @@ from scipy import sparse
 from sklearn.datasets import make_classification
 from sklearn.preprocessing import minmax_scale
 
-from imblearn_extra.clover.clusterer import SOM, generate_labels_mapping
+from imblearn_extra.tabular.clover import SOM, generate_labels_mapping
 
 GRIDS = [(4, 4), (3, 6), (6, 3), (2, 5)]
 RANDOM_STATE = 5

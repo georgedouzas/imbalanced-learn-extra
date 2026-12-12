@@ -15,9 +15,9 @@
 
 ## 4. Verification
 
-- [ ] 4.1 Test every scenario with fake generators, without network access
+- [ ] 4.1 Test every scenario with fake LLMs, without network access
 - [ ] 4.2 Benchmark against SMOTENC and random oversampling on two of EPIC's datasets and record the results
 
 ## 5. Documentation
 
-- [ ] 5.1 Add an example with a fake generator, and a changelog entry
+- [ ] 5.1 Add an example with a fake LLM, and a changelog entry

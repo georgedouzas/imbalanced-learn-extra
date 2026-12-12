@@ -11,12 +11,12 @@ minority-class performance on imbalanced tabular benchmarks with no fine-tuning.
 ## What Changes
 
 - Add `LLMTabularOverSampler`, which writes rows of a pandas DataFrame as CSV, builds class-balanced, grouped few-shot
-  prompts with variable names mapped to unique tokens, asks the caller's generator for minority rows, and parses and
+  prompts with variable names mapped to unique tokens, asks the caller's `llm` for minority rows, and parses and
   validates them against the column types and the observed ranges and categories.
-- Reuse the shared LLM runtime of `add-llm-text-oversampler` for the generator protocol, the call budget, and the
-  cache.
-- Accept an optional `prompt_optimizer`, reusing the optimization loop of the text sampler with the minority recall of
-  a proxy classifier on a held-out split as the loss. This extension of EPIC is new.
+- Reuse the shared LLM runtime of `add-text-oversampling` for the LLM protocol, the call budget, and the cache.
+- Accept an optional `prompt_optimizer`, reusing the optimizer interface and the TextGrad adapter of
+  `add-prompt-optimization`, with the minority recall of a proxy classifier on a held-out split as the loss. This
+  extension of EPIC is new.
 
 ## Capabilities
 
@@ -30,8 +30,9 @@ minority-class performance on imbalanced tabular benchmarks with no fine-tuning.
 ## Impact
 
 - New module in a new subpackage `src/imblearn_extra/tabular/`.
-- Depends on the change `add-llm-text-oversampler` for the shared runtime in `core`.
-- pandas becomes a runtime dependency of this sampler only, declared in an optional extra `pandas` if it is not
-  already a dependency of the library by then.
-- Registers its estimators in the estimator-check harness that `comply-with-estimator-checks` adds, so they pass
+- Depends on `add-text-oversampling` for the shared runtime in `core`, and on `add-prompt-optimization` for the
+  optimizer interface.
+- pandas becomes a runtime dependency of this sampler only, declared in an optional extra `pandas`. It is a test
+  dependency since 0.3.0, but not a runtime one.
+- Registers its estimators in the estimator-check harness, so they pass
   the scikit-learn and imbalanced-learn checks from the start.

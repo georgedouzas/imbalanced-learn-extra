@@ -1,7 +1,7 @@
 ## Context
 
-The shared runtime in `core`, added by `add-llm-text-oversampler`, holds the generator protocol, the budget, the cache,
-and the prompt-optimization loop. EPIC's prompt rules are balanced classes, grouping by class, CSV, consistent
+The shared runtime in `core`, added by `add-text-oversampling`, holds the LLM protocol, the budget, and the cache.
+`add-prompt-optimization` adds the prompt optimizer interface and the TextGrad adapter. EPIC's prompt rules are balanced classes, grouping by class, CSV, consistent
 formatting, and unique variable tokens.
 
 ## Goals / Non-Goals

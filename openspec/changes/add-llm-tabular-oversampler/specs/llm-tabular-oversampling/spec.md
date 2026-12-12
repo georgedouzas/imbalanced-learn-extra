@@ -19,7 +19,7 @@ training data.
 
 #### Scenario: Malformed rows are dropped
 
-- **WHEN** the generator returns a row with a missing column, a non-numeric value in a numeric column, or an unseen
+- **WHEN** the LLM returns a row with a missing column, a non-numeric value in a numeric column, or an unseen
   category
 - **THEN** the row is dropped and recorded in `history_` with the reason
 

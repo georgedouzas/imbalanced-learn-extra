@@ -2,29 +2,35 @@
 
 ### Requirement: Oversampling in embedding space
 
-`EmbeddingOverSampler` SHALL embed `X` with `embedder`, resample the embeddings with `oversampler`, and with
-`output='embedding'` SHALL return the original and synthetic embeddings with their labels.
+`EmbeddingOverSampler` SHALL embed `X` with `embedder`, resample the embeddings with `oversampler`, and SHALL return
+the original and synthetic embeddings with their labels.
 
 #### Scenario: Embedding output
 
-- **WHEN** `EmbeddingOverSampler(embedder=embed, oversampler=SMOTE(), output='embedding').fit_resample(texts, y)` runs
+- **WHEN** `EmbeddingOverSampler(embedder=embed, oversampler=SMOTE()).fit_resample(texts, y)` runs
 - **THEN** it returns a two-dimensional array of embeddings with the classes balanced
 
-### Requirement: Decoding to text
+### Requirement: Decoding to text as a generator
 
-With `output='text'` the sampler SHALL decode every synthetic embedding with `decoder` and SHALL keep a decoded text
-only when the distance of its embedding to the target point is at most `max_decode_distance`, and SHALL return the
-original texts followed by the kept decoded texts.
+`InterpolationGenerator` SHALL generate texts for `TextOverSampler` by resampling the context's embeddings with
+`oversampler`, decoding each synthetic embedding of the target class with `decoder`, and keeping a decoded text only
+when the distance of its embedding, from the context's embedder, to the target point is at most `max_decode_distance`.
 
 #### Scenario: Off-target decodings are dropped
 
 - **WHEN** a decoded text embeds far from its target point
-- **THEN** the text is dropped and counted in `n_rejected_`
+- **THEN** the text is not returned to the sampler and is counted in the generator's `n_rejected_`
+
+#### Scenario: Used inside the text sampler
+
+- **WHEN** `TextOverSampler(generator=InterpolationGenerator(oversampler=SMOTE(), decoder=decode), embedder=embed)`
+  runs on imbalanced texts
+- **THEN** it returns the original texts followed by decoded texts that passed the sampler's filters
 
 ### Requirement: Interpolation-prompting decoder
 
-The library SHALL provide a decoder that prompts a caller-supplied generator with the parent texts of a synthetic point
-and their interpolation weights, and asks for one text combining them in those proportions.
+`InterpolationPromptDecoder` SHALL prompt a caller-supplied `llm` with the parent texts of a synthetic point and their
+interpolation weights, and ask for one text combining them in those proportions.
 
 #### Scenario: Parents are passed to the decoder
 

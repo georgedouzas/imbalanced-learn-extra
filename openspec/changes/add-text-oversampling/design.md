@@ -37,7 +37,11 @@ built in, and the text output of the embedding sampler. This change extracts the
   can be measured.
 - A round asks for the number of samples still missing per class. When `max_rounds` stops the loop first, the sampler
   warns with the counts obtained per class.
-- The runtime of LLM protocol, budget, and cache goes in `core`, so the tabular LLM sampler reuses it.
+- The runtime of LLM protocol, budget, and cache goes in the top-level module `_llm.py`, so the tabular LLM sampler
+  reuses it without importing from `text`. The named errors go in the top-level `_errors.py`, which this change
+  creates.
+- `TextOverSampler`, `PromptGenerator`, and the filters form one family, `imblearn_extra.text.generation`, which
+  `add-prompt-optimization` extends.
 
 ## Risks / Trade-offs
 

@@ -29,9 +29,9 @@ minority-class performance on imbalanced tabular benchmarks with no fine-tuning.
 
 ## Impact
 
-- New module in a new subpackage `src/imblearn_extra/tabular/`.
-- Depends on `add-text-oversampling` for the shared runtime in `core`, and on `add-prompt-optimization` for the
-  optimizer interface.
+- New family `imblearn_extra.tabular.llm`. Depends on `restructure-by-data-type` for the layout.
+- Depends on `add-text-oversampling` for the shared runtime in the top-level `_llm.py`, and on
+  `add-prompt-optimization` for the optimizer interface in the top-level `_prompt_optimization.py`.
 - pandas becomes a runtime dependency of this sampler only, declared in an optional extra `pandas`. It is a test
   dependency since 0.3.0, but not a runtime one.
 - Registers its estimators in the estimator-check harness, so they pass

@@ -40,5 +40,8 @@ useful to any generator with settings worth tuning, so the sampler builds it onc
 
 - Depends on `add-text-oversampling` for `TextOverSampler`, `PromptGenerator`, and the shared runtime.
 - New optional extra `textgrad` for the adapter. The default install gains no dependency.
-- `add-llm-tabular-oversampler` reuses the optimizer interface and the adapter.
+- The optimizer interface and `TextGradPromptOptimizer` live in the top-level private module
+  `src/imblearn_extra/_prompt_optimization.py` and are re-exported from `imblearn_extra`, since
+  `add-llm-tabular-oversampler` reuses them and one data type does not import another. The `refine` of
+  `PromptGenerator` stays in `imblearn_extra.text.generation`.
 - Tests use fakes and recorded TextGrad responses, without network access.

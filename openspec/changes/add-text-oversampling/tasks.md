@@ -1,6 +1,6 @@
 ## 1. Shared LLM runtime
 
-- [ ] 1.1 Add the LLM protocol, its return-value validation, and the named error in `src/imblearn_extra/core/`
+- [ ] 1.1 Add the LLM protocol, its return-value validation, and the named error in `src/imblearn_extra/_llm.py` and `src/imblearn_extra/_errors.py`
 - [ ] 1.2 Add the call budget with its warning, and the optional response cache
 - [ ] 1.3 Test the runtime with fake LLM callables
 

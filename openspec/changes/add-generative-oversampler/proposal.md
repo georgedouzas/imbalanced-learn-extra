@@ -31,7 +31,7 @@ is usable as an imbalanced-learn sampler, and none applies the overlap class.
 
 ## Impact
 
-- New subpackage `src/imblearn_extra/generative/`.
+- New family `src/imblearn_extra/tabular/generative/`. Depends on `restructure-by-data-type` for the layout.
 - Two optional extras. The default install gains no dependency.
 - Registers its estimators in the estimator-check harness that `comply-with-estimator-checks` adds, so they pass
   the scikit-learn and imbalanced-learn checks from the start.

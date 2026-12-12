@@ -323,6 +323,10 @@ candidate is kept only when every filter accepts it:
 filter extends `BaseFilter`. Every candidate is recorded in `history_` with its class, round, whether it was accepted,
 and the filter that rejected it.
 
+The filters assume an embedder that places unseen texts by meaning, such as a sentence-embedding model. A lexical
+embedder fitted on the real texts, such as TF-IDF, gives the new words of a candidate no weight, and on a public
+benchmark the fidelity filter then rejected almost every candidate. With such an embedder, use `filters=[]`.
+
 ### Cost, reproducibility, and privacy
 
 Each round costs one LLM call per batch. `max_calls` caps the calls of a `PromptGenerator`, and the sampler warns with

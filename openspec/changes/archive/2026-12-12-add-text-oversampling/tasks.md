@@ -19,7 +19,7 @@
 
 - [x] 4.1 Test every scenario of both specs with fake LLMs and embedders, without network access
 - [x] 4.2 Test the sampler inside an imbalanced-learn `Pipeline` with a text vectorizer under cross-validation
-- [ ] 4.3 Benchmark on two public imbalanced text datasets against no oversampling and random oversampling, with and without the filters, and record the results
+- [x] 4.3 Benchmark on two public imbalanced text datasets against no oversampling and random oversampling, with and without the filters, and record the results
 
 ## 5. Documentation
 

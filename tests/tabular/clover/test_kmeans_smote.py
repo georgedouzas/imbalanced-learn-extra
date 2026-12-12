@@ -4,9 +4,11 @@ from collections import Counter, OrderedDict
 
 import pytest
 from imblearn.over_sampling import SMOTE
+from imblearn.utils.estimator_checks import parametrize_with_checks as parametrize_with_imblearn_checks
 from sklearn.base import clone
 from sklearn.cluster import AgglomerativeClustering, KMeans, MiniBatchKMeans
 from sklearn.datasets import make_classification
+from sklearn.utils.estimator_checks import parametrize_with_checks
 
 from imblearn_extra.tabular.clover import DensityDistributor, KMeansSMOTE
 
@@ -166,3 +168,15 @@ def test_fit_resample():
     # Assert distributor is fitted
     assert hasattr(kmeans_smote.distributor_, 'intra_distribution_')
     assert hasattr(kmeans_smote.distributor_, 'inter_distribution_')
+
+
+@parametrize_with_checks([KMEANS_SMOTE_OVERSAMPLER])
+def test_sklearn_checks(estimator, check):
+    """Test that the estimator passes the checks of scikit-learn."""
+    check(estimator)
+
+
+@parametrize_with_imblearn_checks([KMEANS_SMOTE_OVERSAMPLER])
+def test_imblearn_checks(estimator, check):
+    """Test that the sampler passes the checks of imbalanced-learn."""
+    check(estimator)

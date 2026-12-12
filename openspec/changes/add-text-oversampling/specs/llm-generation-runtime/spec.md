@@ -20,12 +20,13 @@ sampler that uses the component SHALL stop generating and warn with the number o
 - **WHEN** the budget is reached before the sampling strategy is met
 - **THEN** no further LLM call happens and a warning reports the obtained counts
 
-### Requirement: Response cache
+### Requirement: Response caching
 
-The runtime SHALL accept an optional cache mapping from a prompt and a sample index to a response, so a run with the
-same prompts and cache reproduces its outputs without calling the LLM.
+Every component that calls an LLM SHALL accept `memory`, a joblib cache location as in scikit-learn, and SHALL cache
+each response keyed by the prompt, the number of samples, and the request number, so a run with the same prompts and
+`memory` reproduces its outputs without calling the LLM. A cached response SHALL NOT count against `max_calls`.
 
 #### Scenario: Cached rerun
 
-- **WHEN** a sampler runs twice with the same data, `random_state`, and a filled cache
+- **WHEN** a sampler runs twice with the same data, `random_state`, and the same `memory`
 - **THEN** the second run makes no LLM call and returns the same output

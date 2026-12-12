@@ -19,8 +19,12 @@
 - The Geometric SMOTE algorithm as a geometrically enhanced drop-in replacement for SMOTE, that handles numerical as well as
 categorical features.
 
-The algorithms are grouped by the type of data they oversample, and then by algorithm family. Both families above work
-on tabular data, so they are imported from `imblearn_extra.tabular.clover` and `imblearn_extra.tabular.gsmote`.
+- Text oversampling with `TextOverSampler`, which asks a generator such as `PromptGenerator` for new texts of a class
+  and keeps only those that the `FidelityFilter`, `NoveltyFilter`, and `SupportFilter` accept.
+
+The algorithms are grouped by the type of data they oversample, and then by algorithm family. The first two families
+work on tabular data, so they are imported from `imblearn_extra.tabular.clover` and `imblearn_extra.tabular.smote`. The
+text family is imported from `imblearn_extra.text.generation`.
 
 ## Migrating from 0.3
 
@@ -33,8 +37,8 @@ the change below.
 | `imblearn_extra.clover.clusterer` | `imblearn_extra.tabular.clover` |
 | `imblearn_extra.clover.distribution` | `imblearn_extra.tabular.clover` |
 | `imblearn_extra.clover.distribution.base` | `imblearn_extra.tabular.clover` |
-| `imblearn_extra.gsmote` | `imblearn_extra.tabular.gsmote` |
-| `imblearn_extra.gsmote.geometric_smote` | `imblearn_extra.tabular.gsmote` |
+| `imblearn_extra.gsmote` | `imblearn_extra.tabular.smote` |
+| `imblearn_extra.gsmote.geometric_smote` | `imblearn_extra.tabular.smote` |
 
 For example, `from imblearn_extra.clover.over_sampling import KMeansSMOTE` becomes
 `from imblearn_extra.tabular.clover import KMeansSMOTE`.
@@ -228,7 +232,7 @@ Initially, we generate multi-class imbalanced data represented by the input data
 We can use `GeometricSMOTE` to resample the data:
 
 ```python
->>> from imblearn_extra.tabular.gsmote import GeometricSMOTE
+>>> from imblearn_extra.tabular.smote import GeometricSMOTE
 >>> geometric_smote = GeometricSMOTE()
 >>> X_resampled, y_resampled = geometric_smote.fit_resample(X, y)
 >>> from collections import Counter
@@ -268,6 +272,66 @@ corresponding [imbalanced-learn] oversampler:
 >>> np.testing.assert_equal(X_res_im, X_res_cl)
 >>> np.testing.assert_equal(y_res_im, y_res_cl)
 ```
+
+## Text oversampling
+
+Interpolating feature vectors does not produce new texts. `TextOverSampler` instead takes the raw texts and asks a
+generator to write new ones for the classes that need them, round after round, until the sampling strategy is met or
+`max_rounds` rounds have run. It is an imbalanced-learn sampler, so it goes first in an imbalanced-learn pipeline,
+before the vectorizer.
+
+### Generators
+
+A generator is a scikit-learn estimator with `fit(X, y)` on the real texts and `generate(target_class, n_samples)`
+returning a list of strings. The sampler clones it, seeds it with its own `random_state` when the generator has none,
+and fits it. `PromptGenerator` prompts an LLM with `n_seed_examples` real texts of the class, drawn at random, and asks
+for at most `batch_size` new texts per call. The LLM is any callable that takes a prompt and a number of texts and
+returns a list of strings, so the package depends on no provider and never holds credentials:
+
+```python
+>>> from collections import Counter
+>>> import numpy as np
+>>> from imblearn_extra.text.generation import PromptGenerator, TextOverSampler
+>>> texts = ['good movie', 'great film', 'nice plot', 'fine acting', 'awful movie', 'bad film']
+>>> labels = [1, 1, 1, 1, 0, 0]
+>>> def llm(prompt, n_samples):
+...     return [f'poor film number {index}' for index in range(n_samples)]
+>>> def embedder(texts):
+...     return np.array([[len(text), text.count('o')] for text in texts], dtype=float)
+>>> sampler = TextOverSampler(PromptGenerator(llm), embedder, filters=[], random_state=0)
+>>> texts_resampled, labels_resampled = sampler.fit_resample(texts, labels)
+>>> sorted(Counter(labels_resampled).items())
+[(0, 4), (1, 4)]
+```
+
+The `template` parameter replaces the default prompt. It is formatted with `label`, `examples`, and `n_samples`.
+
+### Filters
+
+The `embedder` maps texts to one row of features each, and the filters judge each candidate on its embedding. A
+candidate is kept only when every filter accepts it:
+
+- `FidelityFilter` rejects a candidate that a proxy classifier, fitted on the real embeddings, does not assign to the
+  target class with probability at least `threshold`. The default classifier is a logistic regression with balanced
+  class weights, so the imbalance does not bias it against the minority class.
+- `NoveltyFilter` rejects a candidate whose cosine similarity to a real text or an already accepted one exceeds
+  `duplicate_threshold`.
+- `SupportFilter` rejects a candidate farther from the real texts of the class than the `quantile` of the distances
+  between them.
+
+`filters=None` uses all three, and `filters=[]` accepts every candidate, which measures what the filters add. A new
+filter extends `BaseFilter`. Every candidate is recorded in `history_` with its class, round, whether it was accepted,
+and the filter that rejected it.
+
+### Cost, reproducibility, and privacy
+
+Each round costs one LLM call per batch. `max_calls` caps the calls of a `PromptGenerator`, and the sampler warns with
+the texts obtained per class when the budget or `max_rounds` stops it before the sampling strategy is met. `memory`
+caches the responses with joblib, as in scikit-learn, so a rerun with the same data and `random_state` makes no call
+and returns the same texts; cached responses do not count against `max_calls`.
+
+The prompts contain real texts of the minority classes, and they are sent to whatever model the `llm` callable reaches.
+When the texts are confidential, use a model that runs locally or one whose terms allow that data.
 
 ## References
 

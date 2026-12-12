@@ -15,9 +15,9 @@ other generator. That brings SMOTE, Geometric SMOTE, and Simplicial SMOTE to tex
 
 - Add `EmbeddingOverSampler`, which embeds texts with a caller-supplied `embedder`, runs an inner numeric
   `oversampler` in embedding space, and returns the original and synthetic embeddings with their labels.
-- Add `InterpolationGenerator`, a generator for `TextOverSampler` that runs an inner numeric oversampler on the
-  embeddings of the context, decodes each synthetic point with a `decoder`, and keeps a decoded text only if its
-  embedding lies within `max_decode_distance` of the target point.
+- Add `InterpolationGenerator`, a generator for `TextOverSampler` that embeds the real texts with its own `embedder`,
+  runs an inner numeric oversampler on those embeddings, decodes each synthetic point with a `decoder`, and keeps a
+  decoded text only if its embedding lies within `max_decode_distance` of the target point.
 - Add `InterpolationPromptDecoder`, which asks a caller-supplied `llm` for a text blending the parent texts of a
   synthetic point in the proportions of their interpolation weights. A caller can pass another decoder, such as
   Vec2Text.

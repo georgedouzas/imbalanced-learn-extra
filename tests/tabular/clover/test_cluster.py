@@ -7,6 +7,7 @@ import numpy as np
 import pytest
 from imblearn.over_sampling import SMOTE, SMOTENC, SVMSMOTE, BorderlineSMOTE, RandomOverSampler
 from imblearn.pipeline import make_pipeline
+from imblearn.utils.estimator_checks import parametrize_with_checks as parametrize_with_imblearn_checks
 from scipy import sparse
 from sklearn.base import clone
 from sklearn.cluster import KMeans
@@ -20,6 +21,7 @@ from sklearn.neighbors import NearestNeighbors
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 from sklearn.tree import DecisionTreeClassifier
 from sklearn.utils import check_random_state
+from sklearn.utils.estimator_checks import parametrize_with_checks
 
 from imblearn_extra.tabular.clover import (
     SOM,
@@ -34,7 +36,7 @@ from imblearn_extra.tabular.clover import (
     generate_in_cluster,
     modify_nn,
 )
-from imblearn_extra.tabular.gsmote import GeometricSMOTE
+from imblearn_extra.tabular.smote import GeometricSMOTE
 
 RANDOM_STATE = 1
 X, y = make_classification(
@@ -74,6 +76,11 @@ CLUSTER_OVERSAMPLERS = [
     SOMO(random_state=RANDOM_STATE),
     GeometricSOMO(random_state=RANDOM_STATE),
 ]
+CHECKED_OVERSAMPLER = ClusterOverSampler(
+    SMOTE(random_state=RANDOM_STATE),
+    KMeans(n_clusters=2, random_state=RANDOM_STATE),
+    random_state=RANDOM_STATE,
+)
 SPARSE_TYPES = [sparse.csr_matrix, sparse.csc_matrix, sparse.csr_array, sparse.csc_array]
 SPARSE_OVERSAMPLERS = [sampler for sampler in CLUSTER_OVERSAMPLERS if not isinstance(sampler, SOMO | GeometricSOMO)]
 DENSE_OVERSAMPLERS = [
@@ -542,3 +549,15 @@ def test_fit_resample_pipeline_deprecated():
     sampler = ClusterOverSampler(make_pipeline(StandardScaler(), SMOTE(random_state=RANDOM_STATE)), clusterer=CLUSTERER)
     with pytest.warns(FutureWarning, match='transformer'):
         sampler.fit_resample(X_bin, y_bin)
+
+
+@parametrize_with_checks([CHECKED_OVERSAMPLER])
+def test_sklearn_checks(estimator, check):
+    """Test that the estimator passes the checks of scikit-learn."""
+    check(estimator)
+
+
+@parametrize_with_imblearn_checks([CHECKED_OVERSAMPLER])
+def test_imblearn_checks(estimator, check):
+    """Test that the sampler passes the checks of imbalanced-learn."""
+    check(estimator)

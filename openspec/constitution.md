@@ -49,8 +49,8 @@ conventions are the taste it cannot check.
 - An error message MUST be built in a variable and then raised, and it MUST tell the reader what to do, the variable
   that was missing, or the value that did not match.
 - A specific named exception MUST be raised, and a bare `Exception` or `ValueError` MUST NOT stand where a named one
-  carries meaning. Every named exception MUST be defined in one private `_errors` module at the top level of the
-  package and re-exported from the package `__init__` alone.
+  carries meaning. Every named exception MUST be defined in one public `errors` module at the top level of the
+  package and re-exported from the package `__init__`.
 - An exception MUST NOT be caught and swallowed, and MUST be caught narrowly or left to propagate.
 - A fact, a definition, or a derivation MUST live in exactly one place, and the same thing expressed twice MUST be
   collapsed to one. What can be derived from what is already kept MUST NOT be stored.
@@ -77,11 +77,11 @@ conventions are the taste it cannot check.
 - A base class MUST NOT carry a leading underscore, and MUST be kept out of the surface by not being re-exported,
   never by its name. A base a client is expected to subclass MUST be re-exported.
 - One module MUST be one concern, a file that grows two MUST be split, and small general helpers MUST share a
-  `_utils` module. A base module MUST be self-contained and MUST import no sibling.
+  `utils` module. A base module MUST be self-contained and MUST import no sibling.
 - The top level of a package MUST hold its `__init__`, the domain subpackages, and the shared leaves, the type
-  vocabulary, the shared constants, the named exceptions, and the shared building primitives, as private modules
-  kept flat beside them, and MUST NOT hold a `core` subpackage. Every import MUST run downward, from the shared
-  modules to domain packages to surfaces, so no cycle can form.
+  vocabulary, the shared constants, and the shared building primitives, as private modules kept flat beside them,
+  with the public `errors` and `utils` modules, and MUST NOT hold a `core` subpackage. Every import MUST run
+  downward, from the shared modules to domain packages to surfaces, so no cycle can form.
 - A domain subpackage MUST NOT import another domain subpackage of the top level. A subpackage MUST import a sibling
   inside the same domain only through the sibling's public surface, and such imports MUST NOT form a cycle.
 - The only lazy import MUST defer an optional dependency, and MUST carry a suppression with a reason.
@@ -223,6 +223,6 @@ to fill in as the project takes shape.
   and randomized ordering.
 - Layout: library. The importable package under `src/imblearn_extra` is distributed to others.
 - Domains: the domain subpackages are data types, `tabular` and later `text`. Each holds algorithm-family
-  subpackages, such as `tabular.clover` and `tabular.gsmote`, and each family exposes one flat surface from its
+  subpackages, such as `tabular.clover` and `tabular.smote`, and each family exposes one flat surface from its
   `__init__`. A data-type `__init__` carries its docstring only and re-exports nothing.
-**Version**: 2.0.0 | **Ratified**: 2021-01-01 | **Last Amended**: 2026-12-12
+**Version**: 2.1.0 | **Ratified**: 2021-01-01 | **Last Amended**: 2026-12-12

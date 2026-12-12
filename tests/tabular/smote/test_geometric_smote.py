@@ -6,6 +6,7 @@ import numpy as np
 import pandas as pd
 import pytest
 from imblearn.over_sampling import SMOTENC
+from imblearn.utils.estimator_checks import parametrize_with_checks as parametrize_with_imblearn_checks
 from numpy.linalg import norm
 from scipy import sparse
 from sklearn.base import clone
@@ -13,8 +14,9 @@ from sklearn.datasets import make_classification
 from sklearn.neighbors import NearestNeighbors
 from sklearn.preprocessing import OneHotEncoder
 from sklearn.utils import check_random_state
+from sklearn.utils.estimator_checks import parametrize_with_checks
 
-from imblearn_extra.tabular.gsmote import SELECTION_STRATEGIES, GeometricSMOTE, make_geometric_sample
+from imblearn_extra.tabular.smote import SELECTION_STRATEGIES, GeometricSMOTE, make_geometric_sample
 
 RND_SEED = 0
 RANDOM_STATE = check_random_state(RND_SEED)
@@ -504,3 +506,15 @@ def test_fit_resample_default_categorical_encoder():
     gsmote = GeometricSMOTE(categorical_features=categorical_features, random_state=0)
     gsmote.fit_resample(X, y)
     assert isinstance(gsmote.categorical_encoder_, OneHotEncoder)
+
+
+@parametrize_with_checks([GeometricSMOTE(random_state=RND_SEED)])
+def test_sklearn_checks(estimator, check):
+    """Test that the estimator passes the checks of scikit-learn."""
+    check(estimator)
+
+
+@parametrize_with_imblearn_checks([GeometricSMOTE(random_state=RND_SEED)])
+def test_imblearn_checks(estimator, check):
+    """Test that the sampler passes the checks of imbalanced-learn."""
+    check(estimator)

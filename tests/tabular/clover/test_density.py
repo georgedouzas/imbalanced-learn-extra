@@ -3,6 +3,7 @@
 import numpy as np
 import pytest
 from sklearn.base import clone
+from sklearn.utils.estimator_checks import parametrize_with_checks
 
 from imblearn_extra.tabular.clover import DensityDistributor
 
@@ -356,3 +357,9 @@ def test_fit_no_adjacent_filtered_clusters(distribution_ratio):
     np.testing.assert_almost_equal(distributor.intra_distribution_[(2, 1)], 8.0 / 25.0)
     np.testing.assert_almost_equal(distributor.intra_distribution_[(4, 1)], 8.0 / 25.0)
     assert distributor.inter_distribution_ == {}
+
+
+@parametrize_with_checks([DISTRIBUTOR])
+def test_sklearn_checks(estimator, check):
+    """Test that the estimator passes the checks of scikit-learn."""
+    check(estimator)

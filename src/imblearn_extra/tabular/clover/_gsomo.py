@@ -17,7 +17,7 @@ from sklearn.neighbors import NearestNeighbors
 from sklearn.utils._param_validation import Interval, RealNotInt
 
 from ..._types import FeatureArray, TargetArray
-from ..gsmote import GeometricSMOTE
+from ..smote import GeometricSMOTE
 from ._cluster import ClusterOverSampler
 from ._density import DensityDistributor
 from ._som import SOM
@@ -146,8 +146,8 @@ class GeometricSOMO(ClusterOverSampler):
             - If `-1` means using all processors.
 
     Attributes:
-        oversampler_ (gsmote.GeometricSMOTE):
-            A fitted `gsmote.GeometricSMOTE` instance.
+        oversampler_ (smote.GeometricSMOTE):
+            A fitted `smote.GeometricSMOTE` instance.
 
         clusterer_ (SOM):
             A fitted `clovar.clusterer.SOM` instance.

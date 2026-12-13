@@ -287,6 +287,20 @@ def test_multiclass_fit_resample(selection_strategy, truncation_factor, deformat
     assert len(set(Counter(y_resampled).values())) == 1
 
 
+@pytest.mark.parametrize('selection_strategy', SELECTION_STRATEGIES)
+def test_fit_resample_parents(selection_strategy):
+    """Test that each synthetic sample records its seed of the same class and the distances to its two parents."""
+    X, y = make_classification(random_state=RND_SEED, weights=[0.75, 0.15, 0.10], n_classes=3, n_informative=5)
+    gsmote = GeometricSMOTE(selection_strategy=selection_strategy, random_state=RND_SEED)
+    X_resampled, y_resampled = gsmote.fit_resample(X, y)
+    X_new, y_new = X_resampled[len(X) :], y_resampled[len(X) :]
+    assert gsmote.parents_.shape == gsmote.parent_distances_.shape == (len(X_new), 2)
+    np.testing.assert_array_equal(y[gsmote.parents_[:, 0]], y_new)
+    for parent in range(2):
+        distances = norm(X_new - X[gsmote.parents_[:, parent]], axis=1)
+        np.testing.assert_allclose(distances, gsmote.parent_distances_[:, parent])
+
+
 def test_wrong_categorical_indices():
     """Test error for indices out of range."""
     X, y, _ = create_heterogeneous_ordered_data_indices()

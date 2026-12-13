@@ -31,3 +31,4 @@ Density: TypeAlias = dict[ClusterClass, float]
 EstimatorT = TypeVar('EstimatorT', bound=BaseEstimator)
 LLM: TypeAlias = Callable[[str, int], list[str]]
 Embedder: TypeAlias = Callable[[Sequence[str]], npt.ArrayLike]
+Relevance: TypeAlias = Callable[[FloatArray], npt.ArrayLike]

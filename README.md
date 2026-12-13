@@ -61,6 +61,9 @@
 - The Geometric SMOTE algorithm. It is a geometrically enhanced drop-in replacement for SMOTE, that handles numerical as well as
 categorical features.
 
+- Regression oversampling with `RegressionOverSampler`, which converts any oversampler into one that oversamples the rare
+  values of a continuous target.
+
 ## Installation
 
 For user installation, `imbalanced-learn-extra` is currently available on the PyPi's repository, and you can
@@ -152,6 +155,10 @@ Publications using Geometric-SMOTE:
   Learning in Land Cover Classification: Improving Minority Classes’
   Prediction Accuracy Using the Geometric SMOTE Algorithm. Remote Sensing,
   11(24), 3040. <https://doi.org/10.3390/rs11243040>
+
+- Camacho, L., Douzas, G., Bacao, F. (2022). Geometric SMOTE for regression.
+  Expert Systems with Applications, 193, 116387.
+  <https://doi.org/10.1016/j.eswa.2021.116387>
 
 ## User Support
 

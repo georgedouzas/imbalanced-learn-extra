@@ -1,12 +1,12 @@
 ## 1. Feedback in the sampler
 
 - [ ] 1.1 Add `validation_size` to `TextOverSampler` and the per-class validation split
-- [ ] 1.2 Build the feedback report from the validation loss, the misclassified validation texts, the rejected candidates, and the acceptance and diversity statistics, and pass it to generators that have `refine`
+- [ ] 1.2 Build the feedback report from the validation loss, the misclassified validation texts, the rejected candidates, and the acceptance and diversity statistics, and pass it to generators that have the private `_refine`
 
 ## 2. Prompt optimization
 
 - [ ] 2.1 Add the optimizer interface check with its named error
-- [ ] 2.2 Add `prompt_optimizer` and `n_iterations` to `PromptGenerator`, and the `refine` that keeps the best-scoring prompt per class
+- [ ] 2.2 Add `prompt_optimizer` and `n_iterations` to `PromptGenerator`, and the private `_refine` that keeps the best-scoring prompt of its class
 - [ ] 2.3 Add `TextGradPromptOptimizer` behind the `textgrad` extra, with a lazy import carrying a suppression and its reason
 
 ## 3. Verification

@@ -29,9 +29,9 @@ library next to Geometric SMOTE.
 
 ## Impact
 
-- New family `src/imblearn_extra/tabular/simplicial/` with its tests under `tests/tabular/simplicial/`. Depends on
+- New family `src/imblearn_extra/classification/tabular/simplicial/` with its tests under `tests/classification/tabular/simplicial/`. Depends on
   `restructure-by-data-type` for the layout.
 - No new runtime dependency, since the clique enumeration is bounded by `max_dim` and is written with numpy and scipy.
-- Public API grows by three estimators re-exported from `imblearn_extra.tabular.simplicial`.
+- Public API grows by three estimators re-exported from `imblearn_extra.classification.tabular.simplicial`.
 - Registers its estimators in the estimator-check harness that `comply-with-estimator-checks` adds, so they pass
   the scikit-learn and imbalanced-learn checks from the start.

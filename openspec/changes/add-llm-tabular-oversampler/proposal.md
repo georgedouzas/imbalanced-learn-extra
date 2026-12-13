@@ -29,7 +29,7 @@ minority-class performance on imbalanced tabular benchmarks with no fine-tuning.
 
 ## Impact
 
-- New family `imblearn_extra.tabular.llm`. Depends on `restructure-by-data-type` for the layout.
+- New family `imblearn_extra.classification.tabular.llm`. Depends on `restructure-by-data-type` for the layout.
 - Depends on `add-text-oversampling` for the shared runtime in the top-level `utils.py`, and on
   `add-prompt-optimization` for the optimizer interface in the top-level `_prompt_optimization.py`.
 - pandas becomes a runtime dependency of this sampler only, declared in an optional extra `pandas`. It is a test

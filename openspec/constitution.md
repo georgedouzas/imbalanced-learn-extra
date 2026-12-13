@@ -222,7 +222,10 @@ to fill in as the project takes shape.
   `ruff`, `mypy`, `bandit`, `pip-audit`, `deptry`, `pydoclint`, and `interrogate`, with `pytest` under branch coverage
   and randomized ordering.
 - Layout: library. The importable package under `src/imblearn_extra` is distributed to others.
-- Domains: the domain subpackages are data types, `tabular` and later `text`. Each holds algorithm-family
-  subpackages, such as `tabular.clover` and `tabular.smote`, and each family exposes one flat surface from its
-  `__init__`. A data-type `__init__` carries its docstring only and re-exports nothing.
-**Version**: 2.1.0 | **Ratified**: 2021-01-01 | **Last Amended**: 2026-12-12
+- Domains: the domain subpackages are tasks, `classification` and `regression`. A task holds data-type subpackages,
+  such as `classification.tabular` and `classification.text`, and each data type holds algorithm-family subpackages,
+  such as `classification.tabular.clover`, each exposing one flat surface from its `__init__`. An estimator that works
+  on any data type, such as `RegressionOverSampler`, is re-exported from its task's `__init__`. A task or data-type
+  `__init__` otherwise carries its docstring only and re-exports nothing. A task MUST NOT import another task, and a
+  data type MUST NOT import another data type.
+**Version**: 3.0.0 | **Ratified**: 2021-01-01 | **Last Amended**: 2026-12-13

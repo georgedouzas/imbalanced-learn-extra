@@ -11,7 +11,7 @@ import numpy as np
 from imblearn.over_sampling import SMOTE
 from sklearn.datasets import make_blobs
 
-from imblearn_extra.tabular.smote import GeometricSMOTE
+from imblearn_extra.classification.tabular.smote import GeometricSMOTE
 
 XLIM, YLIM = [-3.0, 3.0], [0.0, 4.0]
 RANDOM_STATE = 5

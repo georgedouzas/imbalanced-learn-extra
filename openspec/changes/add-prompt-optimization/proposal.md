@@ -43,5 +43,5 @@ useful to any generator with settings worth tuning, so the sampler builds it onc
 - The optimizer interface and `TextGradPromptOptimizer` live in the top-level private module
   `src/imblearn_extra/_prompt_optimization.py` and are re-exported from `imblearn_extra`, since
   `add-llm-tabular-oversampler` reuses them and one data type does not import another. The `_refine` of
-  `PromptGenerator` stays in `imblearn_extra.text.generation`.
+  `PromptGenerator` stays in `imblearn_extra.classification.text.generation`.
 - Tests use fakes and recorded TextGrad responses, without network access.

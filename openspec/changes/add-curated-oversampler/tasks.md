@@ -1,6 +1,6 @@
 ## 1. Training dynamics
 
-- [ ] 1.1 Add the private module `src/imblearn_extra/tabular/curation/_dynamics.py` that collects per-checkpoint class probabilities from `staged_predict_proba` or `partial_fit`
+- [ ] 1.1 Add the private module `src/imblearn_extra/classification/tabular/curation/_dynamics.py` that collects per-checkpoint class probabilities from `staged_predict_proba` or `partial_fit`
 - [ ] 1.2 Compute confidence and aleatoric uncertainty and test them against hand-computed values
 
 ## 2. Meta-sampler

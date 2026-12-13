@@ -22,26 +22,30 @@ categorical features.
 - Text oversampling with `TextOverSampler`, which asks a generator such as `PromptGenerator` for new texts of a class
   and keeps only those that its filters accept, by default the `NoveltyFilter`.
 
-The algorithms are grouped by the type of data they oversample, and then by algorithm family. The first two families
-work on tabular data, so they are imported from `imblearn_extra.tabular.clover` and `imblearn_extra.tabular.smote`. The
-text family is imported from `imblearn_extra.text.generation`.
+The algorithms are grouped by task, then by the type of data they oversample, and then by algorithm family. All the
+current algorithms are classification samplers. The first two families work on tabular data, so they are imported
+from `imblearn_extra.classification.tabular.clover` and `imblearn_extra.classification.tabular.smote`. The text family
+is imported from `imblearn_extra.classification.text.generation`.
 
-## Migrating from 0.3
+## Migrating from earlier versions
 
-Version 0.4.0 moved every public name. The old paths were removed without a deprecation period, so each import needs
-the change below.
+Version 0.4.0 grouped the package by data type, and version 0.5.0 put the task first. The old paths were removed
+without a deprecation period, so each import needs the change below.
 
 | Old import path | New import path |
 | --- | --- |
-| `imblearn_extra.clover.over_sampling` | `imblearn_extra.tabular.clover` |
-| `imblearn_extra.clover.clusterer` | `imblearn_extra.tabular.clover` |
-| `imblearn_extra.clover.distribution` | `imblearn_extra.tabular.clover` |
-| `imblearn_extra.clover.distribution.base` | `imblearn_extra.tabular.clover` |
-| `imblearn_extra.gsmote` | `imblearn_extra.tabular.smote` |
-| `imblearn_extra.gsmote.geometric_smote` | `imblearn_extra.tabular.smote` |
+| `imblearn_extra.tabular.clover` (0.4) | `imblearn_extra.classification.tabular.clover` |
+| `imblearn_extra.tabular.smote` (0.4) | `imblearn_extra.classification.tabular.smote` |
+| `imblearn_extra.text.generation` (0.4) | `imblearn_extra.classification.text.generation` |
+| `imblearn_extra.clover.over_sampling` (0.3) | `imblearn_extra.classification.tabular.clover` |
+| `imblearn_extra.clover.clusterer` (0.3) | `imblearn_extra.classification.tabular.clover` |
+| `imblearn_extra.clover.distribution` (0.3) | `imblearn_extra.classification.tabular.clover` |
+| `imblearn_extra.clover.distribution.base` (0.3) | `imblearn_extra.classification.tabular.clover` |
+| `imblearn_extra.gsmote` (0.3) | `imblearn_extra.classification.tabular.smote` |
+| `imblearn_extra.gsmote.geometric_smote` (0.3) | `imblearn_extra.classification.tabular.smote` |
 
-For example, `from imblearn_extra.clover.over_sampling import KMeansSMOTE` becomes
-`from imblearn_extra.tabular.clover import KMeansSMOTE`.
+For example, `from imblearn_extra.tabular.clover import KMeansSMOTE` becomes
+`from imblearn_extra.classification.tabular.clover import KMeansSMOTE`.
 
 ## Clustering-based oversamping
 
@@ -55,7 +59,7 @@ Initially, we generate multi-class imbalanced data represented by the imput data
 [(np.int64(0), 10), (np.int64(1), 10), (np.int64(2), 80)]
 ```
 
-Below we provided some examples of the `imblearn_extra.tabular.clover` functionality.
+Below we provided some examples of the `imblearn_extra.classification.tabular.clover` functionality.
 
 ### KMeans-SMOTE algorithm
 
@@ -63,7 +67,7 @@ KMeans-SMOTE[^2] algorithm is a combination of [KMeans] clusterer and [SMOTE] ov
 `KMeansSMOTE` class. We initialize it with the default parameters and use it to resample the data:
 
 ```python
->>> from imblearn_extra.tabular.clover import KMeansSMOTE
+>>> from imblearn_extra.classification.tabular.clover import KMeansSMOTE
 >>> kmeans_smote = KMeansSMOTE(random_state=5)
 >>> X_resampled, y_resampled = kmeans_smote.fit_resample(X, y)
 >>> print(sorted(Counter(y_resampled).items()))
@@ -119,7 +123,7 @@ and [DBSCAN] as the clustering algorithm:
 ```python
 >>> from sklearn.cluster import DBSCAN
 >>> from imblearn.over_sampling import BorderlineSMOTE
->>> from imblearn_extra.tabular.clover import ClusterOverSampler
+>>> from imblearn_extra.classification.tabular.clover import ClusterOverSampler
 >>> dbscan_bsmote = ClusterOverSampler(oversampler=BorderlineSMOTE(random_state=5), clusterer=DBSCAN())
 >>> X_resampled, y_resampled = dbscan_bsmote.fit_resample(X, y)
 >>> print(sorted(Counter(y_resampled).items()))
@@ -179,7 +183,7 @@ DensityDistributor()
 The `DensityDistributor` objects can be parametrized:
 
 ```python
->>> from imblearn_extra.tabular.clover import DensityDistributor
+>>> from imblearn_extra.classification.tabular.clover import DensityDistributor
 >>> distributor = DensityDistributor(distances_exponent=0)
 ```
 
@@ -233,7 +237,7 @@ Initially, we generate multi-class imbalanced data represented by the input data
 We can use `GeometricSMOTE` to resample the data:
 
 ```python
->>> from imblearn_extra.tabular.smote import GeometricSMOTE
+>>> from imblearn_extra.classification.tabular.smote import GeometricSMOTE
 >>> geometric_smote = GeometricSMOTE()
 >>> X_resampled, y_resampled = geometric_smote.fit_resample(X, y)
 >>> from collections import Counter
@@ -293,7 +297,7 @@ returns a list of strings, so the package depends on no provider and never holds
 ```python
 >>> from collections import Counter
 >>> import numpy as np
->>> from imblearn_extra.text.generation import PromptGenerator, TextOverSampler
+>>> from imblearn_extra.classification.text.generation import PromptGenerator, TextOverSampler
 >>> texts = ['good movie', 'great film', 'nice plot', 'fine acting', 'awful movie', 'bad film']
 >>> labels = [1, 1, 1, 1, 0, 0]
 >>> def llm(prompt, n_samples):
@@ -337,7 +341,7 @@ them when the generator often writes texts of another class or off topic, as a s
 embedder that places unseen texts by meaning, such as a sentence-embedding model:
 
 ```python
->>> from imblearn_extra.text.generation import FidelityFilter, NoveltyFilter, SupportFilter
+>>> from imblearn_extra.classification.text.generation import FidelityFilter, NoveltyFilter, SupportFilter
 >>> filters = [FidelityFilter(), NoveltyFilter(), SupportFilter()]
 >>> sampler = TextOverSampler(PromptGenerator(llm), embedder, filters=filters, random_state=0)
 ```

@@ -20,7 +20,7 @@
 categorical features.
 
 - Text oversampling with `TextOverSampler`, which asks a generator such as `PromptGenerator` for new texts of a class
-  and keeps only those that the `FidelityFilter`, `NoveltyFilter`, and `SupportFilter` accept.
+  and keeps only those that its filters accept, by default the `NoveltyFilter`.
 
 The algorithms are grouped by the type of data they oversample, and then by algorithm family. The first two families
 work on tabular data, so they are imported from `imblearn_extra.tabular.clover` and `imblearn_extra.tabular.smote`. The
@@ -319,13 +319,23 @@ candidate is kept only when every filter accepts it:
 - `SupportFilter` rejects a candidate farther from the real texts of the class than the `quantile` of the distances
   between them.
 
-`filters=None` uses all three, and `filters=[]` accepts every candidate, which measures what the filters add. A new
-filter extends `BaseFilter`. Every candidate is recorded in `history_` with its class, round, whether it was accepted,
-and the filter that rejected it.
+`filters=None` uses `NoveltyFilter` alone, and `filters=[]` accepts every candidate, which measures what the filters
+add. A new filter extends `BaseFilter`. Every candidate is recorded in `history_` with its class, round, whether it was
+accepted, and the filter that rejected it.
 
-The filters assume an embedder that places unseen texts by meaning, such as a sentence-embedding model. A lexical
-embedder fitted on the real texts, such as TF-IDF, gives the new words of a candidate no weight, and on a public
-benchmark the fidelity filter then rejected almost every candidate. With such an embedder, use `filters=[]`.
+`FidelityFilter` and `SupportFilter` are not in the default because they judge a candidate against the few real texts
+of a minority class: the proxy classifier accepts only candidates it already assigns to the class, and the support
+radius only candidates inside the spread of the real texts. Both reject the candidates that add the most. On a public
+benchmark with 15 minority texts, adding them lowered the balanced accuracy on both data sets, and with a TF-IDF
+embedder, which gives the new words of a candidate no weight, the fidelity filter rejected almost every candidate. Add
+them when the generator often writes texts of another class or off topic, as a small local LLM may, and with an
+embedder that places unseen texts by meaning, such as a sentence-embedding model:
+
+```python
+>>> from imblearn_extra.text.generation import FidelityFilter, NoveltyFilter, SupportFilter
+>>> filters = [FidelityFilter(), NoveltyFilter(), SupportFilter()]
+>>> sampler = TextOverSampler(PromptGenerator(llm), embedder, filters=filters, random_state=0)
+```
 
 ### Cost, reproducibility, and privacy
 

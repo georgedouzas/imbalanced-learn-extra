@@ -7,7 +7,8 @@ keeps those that pass every filter.
 with real examples of the class.
 - [`FidelityFilter`][imblearn_extra.text.generation.FidelityFilter]: rejects texts a proxy classifier assigns to
 another class.
-- [`NoveltyFilter`][imblearn_extra.text.generation.NoveltyFilter]: rejects near duplicates of real or accepted texts.
+- [`NoveltyFilter`][imblearn_extra.text.generation.NoveltyFilter]: the default filter, rejects near duplicates of real
+or accepted texts.
 - [`SupportFilter`][imblearn_extra.text.generation.SupportFilter]: rejects texts outside the spread of their class.
 - [`BaseFilter`][imblearn_extra.text.generation.BaseFilter]: base class for custom filters.
 """

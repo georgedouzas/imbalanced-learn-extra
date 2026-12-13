@@ -33,6 +33,27 @@ def _dense(X: FeatureArray) -> Array:
     return X if isinstance(X, np.ndarray) else X.toarray()
 
 
+def _feature_range(X: FeatureArray, n_features: int) -> tuple[FloatArray, FloatArray]:
+    """Return the minimum and the maximum of the first features of the data."""
+    X_first = X[:, :n_features]
+    return np.ravel(_dense(X_first.min(axis=0))), np.ravel(_dense(X_first.max(axis=0)))
+
+
+def _restrict_to_data(
+    sample: Array,
+    center: Array,
+    surface_point: Array,
+    low: FloatArray,
+    high: FloatArray,
+) -> Array:
+    """Keep the first features of the sample at the values its parents share, then clip them to the data range."""
+    sample = sample.copy()
+    n_features = low.size
+    shared = center[:n_features] == surface_point[:n_features]
+    sample[:n_features] = np.clip(np.where(shared, center[:n_features], sample[:n_features]), low, high)
+    return sample
+
+
 def make_geometric_sample(
     center: Array,
     surface_point: Array,
@@ -198,6 +219,12 @@ class GeometricSMOTE(BaseOverSampler):
             - If an encoder is given, it needs `fit_transform`, `transform`, and
             `inverse_transform` methods and one output column per category.
 
+        restrict_to_data:
+            Whether the continuous features of the synthetic samples stay within the values of the data. When `True`,
+            a feature keeps the value that the two parents of the sample share, if they share one, and is clipped to
+            the range of the feature in the data, so that tree models cannot tell synthetic samples apart by values no
+            real sample has. When `False`, the samples follow the hypersphere geometry of the paper unchanged.
+
     Attributes:
         n_features_in_ : int
             Number of features in the input dataset.
@@ -260,6 +287,7 @@ class GeometricSMOTE(BaseOverSampler):
         'selection_strategy': [StrOptions(set(SELECTION_STRATEGIES))],
         'categorical_features': ['array-like', StrOptions({'auto'}), None],
         'categorical_encoder': [HasMethods(['fit_transform', 'transform', 'inverse_transform']), None],
+        'restrict_to_data': ['boolean'],
     }
 
     def __init__(
@@ -272,6 +300,7 @@ class GeometricSMOTE(BaseOverSampler):
         categorical_features: ArrayLike | str | None = None,
         random_state: RandomStateLike = None,
         categorical_encoder: OneHotEncoder | None = None,
+        restrict_to_data: bool = True,
     ) -> None:
         super().__init__(sampling_strategy=sampling_strategy)
         self.k_neighbors = k_neighbors
@@ -281,6 +310,7 @@ class GeometricSMOTE(BaseOverSampler):
         self.categorical_features = categorical_features
         self.random_state = random_state
         self.categorical_encoder = categorical_encoder
+        self.restrict_to_data = restrict_to_data
 
     def __sklearn_tags__(self: Self) -> Tags:
         """Declare string support when categorical features are given, since only they may hold strings."""
@@ -469,7 +499,8 @@ class GeometricSMOTE(BaseOverSampler):
             if self.selection_strategy_ in ('majority', 'combined'):
                 X_neg = X[np.flatnonzero(y != pos_class_label)]
 
-        # Generate new samples
+        # Generate new samples, within the range of the continuous features of the data when restricted
+        low, high = _feature_range(X, self.continuous_features_.size)
         X_new = np.zeros((n_samples, X.shape[1]))
         parents = np.zeros((n_samples, 2), dtype=np.intp)
         parent_distances = np.zeros((n_samples, 2))
@@ -514,6 +545,8 @@ class GeometricSMOTE(BaseOverSampler):
                 self.deformation_factor,
                 self.random_state_,
             )
+            if self.restrict_to_data:
+                X_new[ind] = _restrict_to_data(X_new[ind], center, surface_point, low, high)
             parents[ind] = pos_indices[row], surface_index
             parent_distances[ind] = norm(X_new[ind] - center), norm(X_new[ind] - surface_point)
 

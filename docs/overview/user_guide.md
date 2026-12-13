@@ -302,6 +302,26 @@ Pipeline(steps=[('geometricsmote', GeometricSMOTE()),
                 ('decisiontreeclassifier', DecisionTreeClassifier())])
 ```
 
+### Keeping synthetic values within the data
+
+The hypersphere of Geometric SMOTE gives every feature of a synthetic sample a random offset. Without a restriction,
+it never reproduces a value that occurs in the data, even when both parents of the sample share it, and it can place
+values outside the range of their feature, such as a negative proportion or a one-hot column at 1.07. Tree models
+split on exactly such values, so they can tell the synthetic samples from the real ones and largely ignore them. By
+default, `restrict_to_data=True` keeps every continuous feature at the value its two parents share, when they share
+one, and clips it to the range of the feature in the data:
+
+```python
+>>> X_new = X_resampled[len(X) :]
+>>> bool(((X_new >= X.min(axis=0)) & (X_new <= X.max(axis=0))).all())
+True
+```
+
+`restrict_to_data=False` follows the geometry of the paper unchanged. With many correlated features, the full
+hypersphere of the default `deformation_factor=0` still moves the samples off the correlations of the data. A
+`deformation_factor` close to 1 flattens the hypersphere towards the line between the parents, as in SMOTE, and is
+worth tuning on such data.
+
 ### Compatibility
 
 The API of `imblearn_extra` is fully compatible with [imbalanced-learn]. In particular, `ClusterOverSampler` without

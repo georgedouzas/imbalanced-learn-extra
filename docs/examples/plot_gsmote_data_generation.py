@@ -99,7 +99,9 @@ plot_scatter(X, y, 'Imbalanced data')
 # area are determined by the hyperparameters ``truncation_factor``,
 # ``deformation_factor`` and ``selection_strategy``. These are called geometric
 # hyperparameters and allow the generation of diverse synthetic data as shown
-# below.
+# below. To show the geometric area unchanged, the examples of this section set
+# ``restrict_to_data=False``. By default, Geometric SMOTE keeps the values the
+# two parents of a sample share and clips each feature to its range in the data.
 
 # %%
 # ### Truncation factor
@@ -120,6 +122,7 @@ gsmote = GeometricSMOTE(
     deformation_factor=0.0,
     selection_strategy='minority',
     random_state=RANDOM_STATE,
+    restrict_to_data=False,
 )
 truncation_factors = np.array([0.0, 0.2, 0.4, 0.6, 0.8, 1.0])
 n_subplots = [2, 3]
@@ -137,6 +140,7 @@ gsmote = GeometricSMOTE(
     truncation_factor=0.0,
     selection_strategy='minority',
     random_state=RANDOM_STATE,
+    restrict_to_data=False,
 )
 deformation_factors = np.array([0.0, 0.2, 0.4, 0.6, 0.8, 1.0])
 n_subplots = [2, 3]
@@ -159,6 +163,7 @@ gsmote = GeometricSMOTE(
     truncation_factor=0.0,
     deformation_factor=0.5,
     random_state=RANDOM_STATE,
+    restrict_to_data=False,
 )
 selection_strategies = np.array(['minority', 'majority', 'combined'])
 n_subplots = [1, 3]

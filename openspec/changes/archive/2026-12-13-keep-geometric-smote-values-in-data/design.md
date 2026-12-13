@@ -44,3 +44,24 @@ continuous features and whose remaining columns are the scaled one-hot encoding 
   identify synthetic samples; measured detection stays below SMOTE on abalone.
 - [Sparse input] → The restriction compares dense center and surface rows, which `_make_geometric_samples` already
   builds, so sparse input needs no other path.
+
+## Measured Results
+
+With the implementation, a `HistGradientBoostingClassifier` separating the real minority samples of a stratified
+training split from the synthetic ones, with 3-fold ROC AUC, and the mean minority probability that a gradient-boosting
+classifier trained on the resampled split predicts on the test split:
+
+| Data | Sampler | Detection ROC AUC | Mean minority probability |
+| --- | --- | --- | --- |
+| abalone | SMOTE | 0.82 | 0.160 |
+| abalone | `GeometricSMOTE(restrict_to_data=False)` | 1.00 | 0.085 |
+| abalone | `GeometricSMOTE()` | 0.74 | 0.189 |
+| abalone | `GeometricSMOTE(deformation_factor=0.9)` | 0.81 | 0.156 |
+| us_crime | SMOTE | 0.75 | 0.088 |
+| us_crime | `GeometricSMOTE(restrict_to_data=False)` | 1.00 | 0.068 |
+| us_crime | `GeometricSMOTE()` | 0.97 | 0.103 |
+| us_crime | `GeometricSMOTE(deformation_factor=0.9)` | 0.53 | 0.089 |
+
+Without the restriction, the classifier predicts the minority class as rarely as without resampling, 0.085 on abalone
+against 0.085 with no resampling. With it, the samples shift the predictions as those of SMOTE do. On us_crime, 100
+correlated features, the full hypersphere stays detectable; a `deformation_factor` near 1 removes that.

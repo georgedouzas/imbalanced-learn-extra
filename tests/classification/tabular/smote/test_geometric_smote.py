@@ -36,6 +36,19 @@ TRUNCATION_FACTORS = [-1.0, -0.5, 0.0, 0.5, 1.0]
 DEFORMATION_FACTORS = [0.0, 0.25, 0.5, 0.75, 1.0]
 SPARSE_TYPES = [sparse.csr_matrix, sparse.csc_matrix, sparse.csr_array, sparse.csc_array]
 CATEGORICAL_SELECTIONS = ['auto', ['c', 'd'], [2, 3], [False, False, True, True]]
+UNRESTRICTED_X, UNRESTRICTED_Y = make_classification(
+    n_samples=40,
+    n_features=3,
+    n_informative=2,
+    n_redundant=0,
+    weights=[0.8],
+    random_state=RND_SEED,
+)
+UNRESTRICTED_SAMPLES = [
+    [0.7768702163223221, 1.2827292592364965, 0.5947054138370036],
+    [0.28461253885577154, 1.5442539913973437, 0.6125545509540979],
+    [0.10644398010181844, 1.000230508704041, -0.00039087431556389385],
+]
 
 
 def create_heterogeneous_ordered_data_indices():
@@ -299,6 +312,53 @@ def test_fit_resample_parents(selection_strategy):
     for parent in range(2):
         distances = norm(X_new - X[gsmote.parents_[:, parent]], axis=1)
         np.testing.assert_allclose(distances, gsmote.parent_distances_[:, parent])
+
+
+def discrete_data():
+    """Create data whose last feature takes few values, so that parents often share it."""
+    X, y = make_classification(random_state=RND_SEED, weights=[0.75, 0.15, 0.10], n_classes=3, n_informative=5)
+    X[:, -1] = np.round(X[:, -1])
+    return X, y
+
+
+@pytest.mark.parametrize('selection_strategy', SELECTION_STRATEGIES)
+def test_fit_resample_restricted_to_data(selection_strategy):
+    """Test that synthetic values keep the values their parents share and stay within the range of the data."""
+    X, y = discrete_data()
+    gsmote = GeometricSMOTE(selection_strategy=selection_strategy, random_state=RND_SEED)
+    X_new = gsmote.fit_resample(X, y)[0][len(X) :]
+    first, second = X[gsmote.parents_[:, 0]], X[gsmote.parents_[:, 1]]
+    shared = first == second
+    assert shared[:, -1].any()
+    np.testing.assert_array_equal(X_new[shared], first[shared])
+    assert np.all((X_new >= X.min(axis=0)) & (X_new <= X.max(axis=0)))
+
+
+def test_fit_resample_unrestricted():
+    """Test that `restrict_to_data=False` returns the samples of the hypersphere geometry of version 0.5.0."""
+    gsmote = GeometricSMOTE(restrict_to_data=False, random_state=RND_SEED)
+    X_resampled = gsmote.fit_resample(UNRESTRICTED_X, UNRESTRICTED_Y)[0]
+    X_new = X_resampled[len(UNRESTRICTED_X) :]
+    np.testing.assert_array_equal(X_new[: len(UNRESTRICTED_SAMPLES)], UNRESTRICTED_SAMPLES)
+    assert np.any((X_new < UNRESTRICTED_X.min(axis=0)) | (X_new > UNRESTRICTED_X.max(axis=0)))
+
+
+def test_fit_resample_restricted_with_categorical_features():
+    """Test that the continuous features stay within the range of the data when categorical features are present."""
+    X, y, categorical_features = create_heterogeneous_ordered_data_indices()
+    X_resampled = GeometricSMOTE(categorical_features=categorical_features, random_state=RND_SEED).fit_resample(X, y)[0]
+    continuous = X[:, :2].astype(float)
+    X_new = X_resampled[len(X) :, :2].astype(float)
+    assert np.all((X_new >= continuous.min(axis=0)) & (X_new <= continuous.max(axis=0)))
+
+
+@pytest.mark.parametrize('sparse_type', SPARSE_TYPES)
+def test_fit_resample_restricted_sparse(sparse_type):
+    """Test that sparse input gives the restricted samples of dense input."""
+    X, y = discrete_data()
+    X_dense = GeometricSMOTE(random_state=RND_SEED).fit_resample(X, y)[0]
+    X_sparse = GeometricSMOTE(random_state=RND_SEED).fit_resample(sparse_type(X), y)[0]
+    np.testing.assert_allclose(X_sparse.toarray(), X_dense)
 
 
 def test_wrong_categorical_indices():

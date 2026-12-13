@@ -373,13 +373,9 @@ oversampler resample the bins as classes. Each synthetic sample then gets a cont
 By default, the relevance is the box-plot method of Ribeiro: 0 at the median, 1 at and beyond the adjacent values of
 the box plot, and a smooth cubic step between them. Following the UBL R package, a side of the median is extreme only
 when it has values beyond its adjacent value. The `extremes` parameter selects the sides, `'both'`, `'upper'`, or
-`'lower'`, and the samples with relevance at least `relevance_threshold`, 0.8 by default, are rare. A custom function of
-the target values can replace the default with the `relevance` parameter.
-
-The default relevance is computed on the target the sampler receives, so in cross-validation it is computed on each
-training set. When the target has few values beyond its adjacent values, a training set may have none and is then
-rejected for having no rare values. In that case, define the relevance once on the whole target and pass it as a
-function, as the paper does.
+`'lower'`, and the samples with relevance at least `relevance_threshold`, 0.8 by default, are rare. The default is
+`BoxPlotRelevance(extremes)`, and the `relevance` parameter replaces it with another relevance estimator, with `fit` and
+`transform`, or with a function of the target values.
 
 The normal samples form bin 0, and each region of consecutive rare values forms a rare bin, labeled by increasing
 target. The fitted sampler exposes the relevance of each sample in `relevance_` and the target range of each bin in
@@ -399,6 +395,25 @@ target. The fitted sampler exposes the relevance of each sample in `relevance_` 
 >>> sampler.sampling_strategy_
 {1: 348}
 ```
+
+The sampler clones the relevance estimator and fits it on the target it receives, so in cross-validation the relevance
+is computed on each training set. When the target has few values beyond its adjacent values, a training set may have
+none and is then rejected for having no rare values. In that case, fit the relevance once on the whole target, as the
+paper does, and wrap it in scikit-learn's `FrozenEstimator`, so that cloning keeps its fit:
+
+```python
+>>> from sklearn.frozen import FrozenEstimator
+>>> from sklearn.linear_model import LinearRegression
+>>> from sklearn.model_selection import cross_val_score
+>>> from imblearn.pipeline import make_pipeline
+>>> from imblearn_extra.regression import BoxPlotRelevance, RegressionOverSampler
+>>> relevance = FrozenEstimator(BoxPlotRelevance(extremes='upper').fit(y))
+>>> pipeline = make_pipeline(RegressionOverSampler(SMOTE(), relevance=relevance), LinearRegression())
+>>> scores = cross_val_score(pipeline, X, y)
+```
+
+Only the median and the adjacent values of the whole target reach the training sets this way, not the test targets
+themselves.
 
 The sampling strategy keeps the meaning it has in [imbalanced-learn], with the normal bin as the majority class. By
 default, every rare bin is brought to the size of the normal bin. A float brings every rare bin to that fraction of it,

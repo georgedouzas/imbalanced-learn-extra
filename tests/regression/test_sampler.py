@@ -7,8 +7,11 @@ import pytest
 from imblearn.over_sampling import ADASYN, SMOTE, RandomOverSampler
 from imblearn.pipeline import make_pipeline as make_imblearn_pipeline
 from imblearn.utils.estimator_checks import parametrize_with_checks as parametrize_with_imblearn_checks
+from sklearn.base import clone
 from sklearn.datasets import make_classification
+from sklearn.frozen import FrozenEstimator
 from sklearn.linear_model import LinearRegression
+from sklearn.model_selection import cross_val_score
 from sklearn.neighbors import KNeighborsRegressor
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import FunctionTransformer
@@ -16,7 +19,7 @@ from sklearn.utils.estimator_checks import parametrize_with_checks
 
 from imblearn_extra.classification.tabular.smote import GeometricSMOTE
 from imblearn_extra.classification.text.generation import PromptGenerator, TextOverSampler
-from imblearn_extra.regression import RegressionOverSampler
+from imblearn_extra.regression import BoxPlotRelevance, RegressionOverSampler
 
 RANDOM_STATE = 0
 RNG = np.random.RandomState(RANDOM_STATE)
@@ -28,6 +31,10 @@ OVERSAMPLERS = [SMOTE(), ADASYN(), RandomOverSampler(), GeometricSMOTE()]
 CHECKED_OVERSAMPLER = RegressionOverSampler(SMOTE(k_neighbors=2), random_state=RANDOM_STATE)
 TEXTS = [f'review {index}' for index in range(12)] + ['great masterpiece', 'great classic', 'great gem']
 TEXT_TARGETS = [5.0 + 0.1 * index for index in range(12)] + [9.5, 9.8, 10.0]
+FOLD_Y = np.concatenate([np.linspace(0, 10, 60), np.linspace(30, 31, 10)])
+FOLD_X = (FOLD_Y + RNG.normal(size=FOLD_Y.size)).reshape(-1, 1)
+FOLD_TRAIN = np.concatenate([np.arange(0, 60, 4), np.arange(60, 70)])
+FOLD_TEST = np.setdiff1d(np.arange(FOLD_Y.size), FOLD_TRAIN)
 
 
 def resample(oversampler, **params):
@@ -140,6 +147,29 @@ def test_invalid_relevance():
     """Test that a relevance outside [0, 1] is rejected."""
     with pytest.raises(ValueError, match='relevance function'):
         resample(SMOTE(), relevance=lambda y: y)
+
+
+def test_relevance_estimator_left_unfitted():
+    """Test that an unfitted relevance estimator gives the default relevance and stays unfitted."""
+    relevance = BoxPlotRelevance(extremes='upper')
+    sampler, _, y_res = resample(SMOTE(), relevance=relevance)
+    default, _, y_default = resample(SMOTE(), extremes='upper')
+    assert np.array_equal(sampler.relevance_, default.relevance_)
+    assert np.array_equal(y_res, y_default)
+    assert not hasattr(relevance, 'median_')
+
+
+def test_frozen_relevance_in_cross_validation():
+    """Test that a frozen relevance fitted on the whole target resamples a fold without outliers of its own."""
+    cv = [(FOLD_TRAIN, FOLD_TEST)]
+    sampler = RegressionOverSampler(SMOTE(k_neighbors=2), random_state=RANDOM_STATE)
+    with pytest.raises(ValueError, match='No target'):
+        cross_val_score(make_imblearn_pipeline(sampler, LinearRegression()), FOLD_X, FOLD_Y, cv=cv, error_score='raise')
+    relevance = FrozenEstimator(BoxPlotRelevance().fit(FOLD_Y))
+    pipeline = make_imblearn_pipeline(clone(sampler).set_params(relevance=relevance), LinearRegression())
+    assert cross_val_score(pipeline, FOLD_X, FOLD_Y, cv=cv, error_score='raise').shape == (1,)
+    fitted = pipeline.fit(FOLD_X[FOLD_TRAIN], FOLD_Y[FOLD_TRAIN])[0]
+    assert np.array_equal(fitted.relevance_, relevance.transform(FOLD_Y[FOLD_TRAIN]))
 
 
 def test_geometric_smote_parents():

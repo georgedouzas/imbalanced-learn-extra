@@ -11,14 +11,15 @@ import numpy as np
 from imblearn.over_sampling.base import BaseOverSampler
 from imblearn.utils import check_sampling_strategy
 from sklearn.base import BaseEstimator, clone
+from sklearn.exceptions import NotFittedError
 from sklearn.neighbors import KNeighborsRegressor
 from sklearn.utils import Tags, _safe_indexing, check_consistent_length, check_random_state, get_tags
 from sklearn.utils._param_validation import HasMethods, Interval, StrOptions
-from sklearn.utils.validation import _num_samples, check_array
+from sklearn.utils.validation import _num_samples, check_array, check_is_fitted
 
 from .._types import Array, FeatureLike, FloatArray, IntArray, RandomStateLike, Relevance, TargetLike
 from ..utils import seed_unseeded
-from ._relevance import box_plot_relevance, make_bins
+from ._relevance import BoxPlotRelevance, make_bins
 
 MAX_LABEL_VALUES = 2
 
@@ -64,8 +65,11 @@ class RegressionOverSampler(BaseOverSampler):
             labels as classes.
 
         relevance:
-            A function that takes the target values and returns their relevance in [0, 1]. When `None`, the automatic
-            box-plot method of Ribeiro (2011) is used for the `extremes`.
+            The relevance of the target values, in [0, 1]. An estimator with `fit` and `transform`, such as
+            [`BoxPlotRelevance`][imblearn_extra.regression.BoxPlotRelevance], is cloned and fitted on the target the
+            sampler receives, so wrap a fitted one in scikit-learn's `FrozenEstimator` to keep the rare values of the
+            target it was fitted on, for example across cross-validation folds. A function takes the target values
+            and returns their relevance. When `None`, `BoxPlotRelevance(extremes)` is used.
 
         extremes:
             The extremes of the default relevance, `'both'`, `'upper'`, or `'lower'`.
@@ -115,7 +119,7 @@ class RegressionOverSampler(BaseOverSampler):
         **BaseOverSampler._parameter_constraints,
         'sampling_strategy': [*BaseOverSampler._parameter_constraints['sampling_strategy'], None],
         'oversampler': [HasMethods(['fit_resample'])],
-        'relevance': [callable, None],
+        'relevance': [HasMethods(['fit', 'transform']), callable, None],
         'extremes': [StrOptions({'both', 'upper', 'lower'})],
         'relevance_threshold': [Interval(Real, 0, 1, closed='right')],
         'regressor': [HasMethods(['fit', 'predict']), None],
@@ -125,7 +129,7 @@ class RegressionOverSampler(BaseOverSampler):
         self: Self,
         oversampler: BaseOverSampler,
         sampling_strategy: dict[int, int] | str | float | Callable[..., dict[int, int]] | None = None,
-        relevance: Relevance | None = None,
+        relevance: BaseEstimator | Relevance | None = None,
         extremes: str = 'both',
         relevance_threshold: float = 0.8,
         regressor: BaseEstimator | None = None,
@@ -147,9 +151,15 @@ class RegressionOverSampler(BaseOverSampler):
 
     def _relevance(self: Self, y: FloatArray) -> FloatArray:
         """Return the relevance of each target value and check it lies in [0, 1]."""
-        if self.relevance is None:
-            return box_plot_relevance(y, self.extremes)
-        relevance = np.asarray(self.relevance(y), dtype=float)
+        if self.relevance is None or hasattr(self.relevance, 'transform'):
+            estimator = BoxPlotRelevance(self.extremes) if self.relevance is None else clone(self.relevance)
+            try:
+                check_is_fitted(estimator)
+            except NotFittedError:
+                estimator.fit(y)
+            relevance = np.asarray(estimator.transform(y), dtype=float)
+        else:
+            relevance = np.asarray(self.relevance(y), dtype=float)
         if relevance.shape != y.shape or not np.all((relevance >= 0) & (relevance <= 1)):
             error_msg = 'The relevance function must return one value in [0, 1] per target value.'
             raise ValueError(error_msg)

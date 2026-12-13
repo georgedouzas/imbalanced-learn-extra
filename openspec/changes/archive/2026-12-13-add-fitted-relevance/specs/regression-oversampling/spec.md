@@ -48,8 +48,8 @@ not extreme, and SHALL return the relevance of any target values with those cont
 
 ### Requirement: Fitted relevance
 
-The wrapper SHALL clone a relevance estimator and fit it on the target it receives, so a relevance estimator wrapped in
-scikit-learn's `FrozenEstimator` keeps the control points it was fitted with.
+The wrapper SHALL clone a relevance estimator and fit the clone on the target it receives when the clone is unfitted,
+so a relevance estimator wrapped in scikit-learn's `FrozenEstimator` keeps the control points it was fitted with.
 
 #### Scenario: Cross-validation with a fixed relevance
 

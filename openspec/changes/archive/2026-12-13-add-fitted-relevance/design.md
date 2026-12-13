@@ -26,8 +26,9 @@ full target to get through cross-validation.
 - **A fixed relevance is a `FrozenEstimator`.** Cross-validation clones the sampler, and `clone` drops the fit of every
   estimator parameter, so a plain fitted `BoxPlotRelevance` reaches each fold unfitted; this was checked with
   scikit-learn 1.9.1. `sklearn.frozen.FrozenEstimator`, available since scikit-learn 1.6, the library's minimum,
-  survives cloning, and its `fit` does nothing. So the sampler treats every relevance estimator the same way: it clones
-  it, fits it on the target it receives, and transforms. A frozen one keeps its control points through both steps.
+  survives cloning and reports itself fitted. So the sampler clones every relevance estimator, fits the clone on the
+  target it receives only when `check_is_fitted` says it is unfitted, and transforms. A frozen one keeps its control
+  points; a plain one, fitted or not, is refitted on each fold.
 - **No `__sklearn_clone__` override on `BoxPlotRelevance`.** Keeping the fit through cloning would make the class behave
   unlike every other scikit-learn estimator, for example in a grid search over `extremes`.
 - **The UBL rule moves to `fit`.** A side is extreme only when the fitted target has values beyond its adjacent value,

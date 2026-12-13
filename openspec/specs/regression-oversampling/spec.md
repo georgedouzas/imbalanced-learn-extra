@@ -41,10 +41,10 @@ when its values are whole numbers, and any other target as class labels.
 
 ### Requirement: Relevance-based rare bins
 
-For a continuous target, the wrapper SHALL compute a relevance in [0, 1] for every target value, with a `relevance`
-callable or by default with Ribeiro's box-plot method for the `extremes` given, SHALL mark as rare the samples with
-relevance at least `relevance_threshold`, 0.8 by default, SHALL put the rare samples of each extreme in their own bin,
-and SHALL expose `relevance_` and `bins_`.
+For a continuous target, the wrapper SHALL compute a relevance in [0, 1] for every target value, with the `relevance`
+estimator or callable given, or by default with `BoxPlotRelevance(extremes)` fitted on the target it receives, SHALL
+mark as rare the samples with relevance at least `relevance_threshold`, 0.8 by default, SHALL put the rare samples of
+each extreme in their own bin, and SHALL expose `relevance_` and `bins_`.
 
 #### Scenario: Default relevance marks the tails
 
@@ -136,3 +136,35 @@ wrapped.
 
 - **WHEN** the estimator checks run on `RegressionOverSampler(SMOTE())`
 - **THEN** they pass, with only the expected failures listed with their reasons
+
+### Requirement: Box-plot relevance estimator
+
+`BoxPlotRelevance(extremes='both')`, exposed from `imblearn_extra.regression`, SHALL learn the median and the adjacent
+values of Ribeiro's box-plot method with `fit(y)`, as `median_`, `lower_`, and `upper_`, with `None` for a side that is
+not extreme, and SHALL return the relevance of any target values with those control points with `transform(y)`.
+
+#### Scenario: Same relevance as the default
+
+- **WHEN** `BoxPlotRelevance(extremes).fit_transform(y)` runs
+- **THEN** it returns the relevance the sampler computes by default for `y` and `extremes`
+
+#### Scenario: New values use the fitted control points
+
+- **WHEN** a `BoxPlotRelevance` fitted on the whole target transforms a subset without outliers
+- **THEN** each value gets the relevance it has in the whole target
+
+### Requirement: Fitted relevance
+
+The wrapper SHALL clone a relevance estimator and fit the clone on the target it receives when the clone is unfitted,
+so a relevance estimator wrapped in scikit-learn's `FrozenEstimator` keeps the control points it was fitted with.
+
+#### Scenario: Cross-validation with a fixed relevance
+
+- **WHEN** `cross_val_score` runs a `Pipeline` of `RegressionOverSampler(SMOTE(), relevance=FrozenEstimator(BoxPlotRelevance().fit(y)))`
+  and a regressor, on a target where a training fold has no values beyond its own adjacent values
+- **THEN** every fold is resampled with the rare values of the whole target and no error is raised
+
+#### Scenario: Unfitted relevance estimator
+
+- **WHEN** `relevance=BoxPlotRelevance(extremes='upper')` is unfitted
+- **THEN** the sampler resamples as with `relevance=None, extremes='upper'` and leaves the given estimator unfitted

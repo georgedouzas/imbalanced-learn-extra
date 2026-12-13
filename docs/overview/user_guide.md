@@ -22,10 +22,14 @@ categorical features.
 - Text oversampling with `TextOverSampler`, which asks a generator such as `PromptGenerator` for new texts of a class
   and keeps only those that its filters accept, by default the `NoveltyFilter`.
 
-The algorithms are grouped by task, then by the type of data they oversample, and then by algorithm family. All the
-current algorithms are classification samplers. The first two families work on tabular data, so they are imported
-from `imblearn_extra.classification.tabular.clover` and `imblearn_extra.classification.tabular.smote`. The text family
-is imported from `imblearn_extra.classification.text.generation`.
+- Regression oversampling with `RegressionOverSampler`, which converts any oversampler, of any data type, into one that
+  oversamples the rare values of a continuous target.
+
+The algorithms are grouped by task, then by the type of data they oversample, and then by algorithm family. The
+classification families that work on tabular data are imported from `imblearn_extra.classification.tabular.clover` and
+`imblearn_extra.classification.tabular.smote`. The text family is imported from
+`imblearn_extra.classification.text.generation`. `RegressionOverSampler` works on any data type, so it is imported from
+`imblearn_extra.regression` directly.
 
 ## Migrating from earlier versions
 
@@ -357,6 +361,76 @@ and returns the same texts; cached responses do not count against `max_calls`.
 The prompts contain real texts of the minority classes, and they are sent to whatever model the `llm` callable reaches.
 When the texts are confidential, use a model that runs locally or one whose terms allow that data.
 
+## Regression oversampling
+
+Rare target values, such as extreme prices or failure times, are underrepresented in a regression problem in the same
+way that minority classes are in classification. `RegressionOverSampler` follows Geometric SMOTE for regression[^5] and
+SMOTER: it marks the rare values of the target with a relevance function, cuts the target into bins, and lets any
+oversampler resample the bins as classes. Each synthetic sample then gets a continuous target.
+
+### Relevance and bins
+
+By default, the relevance is the box-plot method of Ribeiro: 0 at the median, 1 at and beyond the adjacent values of
+the box plot, and a smooth cubic step between them. Following the UBL R package, a side of the median is extreme only
+when it has values beyond its adjacent value. The `extremes` parameter selects the sides, `'both'`, `'upper'`, or
+`'lower'`, and the samples with relevance at least `relevance_threshold`, 0.8 by default, are rare. A custom function of
+the target values can replace the default with the `relevance` parameter.
+
+The default relevance is computed on the target the sampler receives, so in cross-validation it is computed on each
+training set. When the target has few values beyond its adjacent values, a training set may have none and is then
+rejected for having no rare values. In that case, define the relevance once on the whole target and pass it as a
+function, as the paper does.
+
+The normal samples form bin 0, and each region of consecutive rare values forms a rare bin, labeled by increasing
+target. The fitted sampler exposes the relevance of each sample in `relevance_` and the target range of each bin in
+`bins_`:
+
+```python
+>>> import numpy as np
+>>> from imblearn.over_sampling import SMOTE
+>>> from imblearn_extra.regression import RegressionOverSampler
+>>> rng = np.random.RandomState(0)
+>>> X = rng.normal(size=(500, 2))
+>>> y = np.exp(X[:, 0] + rng.normal(size=500))
+>>> sampler = RegressionOverSampler(SMOTE(), extremes='upper', random_state=0)
+>>> X_res, y_res = sampler.fit_resample(X, y)
+>>> sampler.bins_.shape
+(2, 2)
+>>> sampler.sampling_strategy_
+{1: 348}
+```
+
+The sampling strategy keeps the meaning it has in [imbalanced-learn], with the normal bin as the majority class. By
+default, every rare bin is brought to the size of the normal bin. A float brings every rare bin to that fraction of it,
+so `sampling_strategy=0.5` with one rare bin makes a third of the training set rare, as in the experiments of the
+paper.
+
+### Targets of the synthetic samples
+
+When the fitted oversampler records the two samples each synthetic sample comes from, the target is their average
+weighted by inverse distance, the rule of the paper and of SMOTER. `GeometricSMOTE` records them in `parents_` and
+`parent_distances_`, so `RegressionOverSampler(GeometricSMOTE())` is Geometric SMOTE for regression. Its `'majority'`
+selection strategy picks the nearest sample outside the seed's bin, which with the default relevance is a normal sample
+unless the opposite extreme is nearer.
+
+Other oversamplers record no parents, so a regressor fitted on the real samples of each bin predicts the targets,
+clipped to the target range of the bin. The default `KNeighborsRegressor(n_neighbors=2, weights='distance')` averages
+the targets of the two nearest real samples weighted by inverse distance, which makes `RegressionOverSampler(SMOTE())`
+an approximation of SMOTER and gives a duplicate of `RandomOverSampler` the exact target of its original. Any
+scikit-learn regressor can replace it with the `regressor` parameter. The default regressor needs at least two samples
+in a bin; a bin with a single target value gives that value to all its synthetic samples.
+
+### Other data types
+
+The input is passed to the oversampler unchanged, so any oversampler can be wrapped. For texts, wrap a
+`TextOverSampler` and pass a regressor pipeline that embeds the texts first, for example
+`make_pipeline(FunctionTransformer(embedder), KNeighborsRegressor(n_neighbors=2, weights='distance'))`.
+
+A one-dimensional target of float dtype with more than two distinct values is continuous, even when its values are whole
+numbers, so cast a target of integer counts to float. Any other target holds class labels, which are passed to the
+oversampler unchanged, so the sampler can also be used for classification, where it behaves as the oversampler it
+wraps.
+
 ## References
 
 [^1]: [G. Douzas, F. Bacao, "Self-Organizing Map Oversampling (SOMO) for imbalanced data set learning", Expert Systems with
@@ -367,3 +441,5 @@ When the texts are confidential, use a model that runs locally or one whose term
     Systems with Applications, vol. 183,115230, 2021.](https://www.sciencedirect.com/science/article/abs/pii/S095741742100662X)  
 [^4]: [G. Douzas, F. Bacao, F. Last, "Geometric SMOTE a geometrically enhanced drop-in replacement for SMOTE", Information
     Sciences, Volume 501, 2019.](https://www.sciencedirect.com/science/article/abs/pii/S0020025519305353?via%3Dihub)  
+[^5]: [L. Camacho, G. Douzas, F. Bacao, "Geometric SMOTE for regression", Expert Systems with Applications, vol. 193,
+    116387, 2022.](https://doi.org/10.1016/j.eswa.2021.116387)  

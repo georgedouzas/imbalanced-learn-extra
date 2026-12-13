@@ -1,11 +1,17 @@
-## ADDED Requirements
+# regression-oversampling Specification
+
+## Purpose
+
+TBD - created by archiving change add-regression-oversampling. Update Purpose after archive.
+
+## Requirements
 
 ### Requirement: Regression meta-estimator
 
 `RegressionOverSampler(oversampler)`, exposed from `imblearn_extra.regression`, SHALL resample a continuous target with
 a clone of any imbalanced-learn oversampler of any data type, returning the original samples followed by the synthetic
 samples and their continuous targets, SHALL work in an imbalanced-learn `Pipeline` with a regressor, and SHALL pass
-class labels to the oversampler unchanged.
+class labels to the oversampler unchanged, setting `sampling_strategy` on its clone only when it is not `None`.
 
 #### Scenario: Any imbalanced-learn oversampler
 
@@ -17,6 +23,21 @@ class labels to the oversampler unchanged.
 
 - **WHEN** `RegressionOverSampler(SMOTE(random_state=0)).fit_resample(X, y)` runs on class labels
 - **THEN** it returns the output of `SMOTE(random_state=0).fit_resample(X, y)`
+
+### Requirement: Continuous targets
+
+The wrapper SHALL treat a one-dimensional target of float dtype with more than two distinct values as continuous, even
+when its values are whole numbers, and any other target as class labels.
+
+#### Scenario: Whole-number float target
+
+- **WHEN** the target has float dtype, whole-number values, and more than two distinct values
+- **THEN** it is resampled as a continuous target
+
+#### Scenario: Two float values
+
+- **WHEN** the target has float dtype and two distinct values
+- **THEN** it is passed to the oversampler as class labels
 
 ### Requirement: Relevance-based rare bins
 
@@ -36,6 +57,11 @@ and SHALL expose `relevance_` and `bins_`.
 - **WHEN** the default relevance is used with `extremes='upper'`
 - **THEN** every value below the median has relevance 0 and only the upper tail forms a rare bin
 
+#### Scenario: A side without outliers
+
+- **WHEN** the default relevance is used and no target value lies beyond the upper adjacent value
+- **THEN** every value above the median has relevance 0
+
 #### Scenario: No rare samples
 
 - **WHEN** no target value reaches `relevance_threshold`
@@ -44,13 +70,18 @@ and SHALL expose `relevance_` and `bins_`.
 ### Requirement: Sampling strategy of continuous targets
 
 For a continuous target, `sampling_strategy` SHALL keep imbalanced-learn's meaning with the normal bin as the majority
-class: `'auto'` brings every rare bin to the size of the normal bin, a float sets the size of each rare bin as a
-fraction of it, and a dict sets the size per bin. `sampling_strategy_` SHALL be keyed by bin.
+class: `None`, the default, and `'auto'` bring every rare bin to the size of the normal bin, a float sets the size of
+each rare bin as a fraction of it, and a dict sets the size per bin. `sampling_strategy_` SHALL be keyed by bin.
 
 #### Scenario: Rare bins are brought to the normal size
 
-- **WHEN** `fit_resample` runs with `sampling_strategy='auto'` on a continuous target
+- **WHEN** `fit_resample` runs with the default `sampling_strategy` on a continuous target
 - **THEN** every rare bin has as many samples as the normal bin
+
+#### Scenario: A fraction of the normal bin
+
+- **WHEN** `fit_resample` runs with `sampling_strategy=0.5` on a continuous target
+- **THEN** every rare bin has half as many samples as the normal bin
 
 ### Requirement: Targets from known parents
 

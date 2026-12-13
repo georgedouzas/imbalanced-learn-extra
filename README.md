@@ -108,6 +108,26 @@ X_resampled, y_resampled = clustering_based_oversampler.fit_resample(X, y)
 
 ## Citing `imbalanced-learn-extra`
 
+If you use `imbalanced-learn-extra` in your work, please cite its software paper:
+
+- Douzas, G., Bacao, F. (2026). imbalanced-learn-extra: A Python Package for Novel Oversampling Algorithms. Journal of
+  Open Research Software, 14(1), 1. <https://doi.org/10.5334/jors.459>
+
+```bibtex
+@article{douzas2026imbalanced,
+  title   = {imbalanced-learn-extra: A Python Package for Novel Oversampling Algorithms},
+  author  = {Douzas, Georgios and Bacao, Fernando},
+  journal = {Journal of Open Research Software},
+  volume  = {14},
+  number  = {1},
+  pages   = {1},
+  year    = {2026},
+  doi     = {10.5334/jors.459}
+}
+```
+
+If you use a specific algorithm, please also cite its paper.
+
 Publications using clustering-based oversampling:
 
 - [G. Douzas, F. Bacao, "Self-Organizing Map Oversampling (SOMO) for imbalanced data set learning", Expert Systems with

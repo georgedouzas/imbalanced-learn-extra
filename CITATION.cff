@@ -1,0 +1,36 @@
+cff-version: 1.2.0
+message: If you use this software, please cite its software paper.
+title: imbalanced-learn-extra
+abstract: An implementation of novel oversampling algorithms.
+type: software
+authors:
+  - family-names: Douzas
+    given-names: Georgios
+    orcid: https://orcid.org/0000-0001-7019-3782
+  - family-names: Bacao
+    given-names: Fernando
+    orcid: https://orcid.org/0000-0002-0834-0275
+repository-code: https://github.com/georgedouzas/imbalanced-learn-extra
+url: https://georgedouzas.github.io/imbalanced-learn-extra/
+license: MIT
+keywords:
+  - machine learning
+  - imbalanced learning
+  - oversampling
+preferred-citation:
+  type: article
+  title: "imbalanced-learn-extra: A Python Package for Novel Oversampling Algorithms"
+  authors:
+    - family-names: Douzas
+      given-names: Georgios
+      orcid: https://orcid.org/0000-0001-7019-3782
+    - family-names: Bacao
+      given-names: Fernando
+      orcid: https://orcid.org/0000-0002-0834-0275
+  journal: Journal of Open Research Software
+  volume: 14
+  issue: 1
+  start: 1
+  year: 2026
+  doi: 10.5334/jors.459
+  url: https://doi.org/10.5334/jors.459

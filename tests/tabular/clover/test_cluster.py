@@ -476,6 +476,18 @@ def test_fit_resample_independent_cluster_streams(monkeypatch):
     assert len(set(first_draws)) == len(first_draws)
 
 
+def test_generate_in_cluster_random_state():
+    """Test that the seed passed to the cluster job decides its draws, whatever the oversampler's seed."""
+    X_in_cluster = np.arange(10.0).reshape(-1, 1)
+    y_in_cluster = np.array([0] * 7 + [1] * 3)
+    outputs = [
+        generate_in_cluster(SMOTE(k_neighbors=2, random_state=state), None, {1: 4}, X_in_cluster, y_in_cluster, seed)[0]
+        for state, seed in [(0, 5), (1, 5), (0, 6)]
+    ]
+    np.testing.assert_array_equal(outputs[0], outputs[1])
+    assert not np.array_equal(outputs[0], outputs[2])
+
+
 @pytest.mark.parametrize('sampler', CLUSTER_OVERSAMPLERS)
 def test_fit_resample_n_jobs(sampler):
     """Test that the output does not depend on the number of jobs."""

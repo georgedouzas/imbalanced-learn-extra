@@ -40,14 +40,6 @@ from ._density import DensityDistributor
 from ._distribution import BaseDistributor
 
 
-def _seed(estimator: BaseOverSampler, seed: int) -> BaseOverSampler:
-    """Return a clone of the estimator with its random state set to the seed, when it has one."""
-    estimator = clone(estimator)
-    if 'random_state' in estimator.get_params(deep=False):
-        estimator.set_params(random_state=seed)
-    return estimator
-
-
 def _vstack(blocks: list[FeatureArray]) -> FeatureArray:
     """Stack data blocks vertically, keeping the sparse type and format of the first block."""
     if isinstance(blocks[0], np.ndarray):
@@ -235,6 +227,7 @@ def generate_in_cluster(
     cluster_sampling_strategy: dict[int, int],
     X_in_cluster: FeatureArray,
     y_in_cluster: TargetArray,
+    random_state: int | None = None,
 ) -> tuple[FeatureArray, TargetArray]:
     """Generate intra-cluster or inter-cluster new samples.
 
@@ -249,6 +242,9 @@ def generate_in_cluster(
             The input data in the cluster.
         y_in_cluster:
             The targets in the cluster.
+        random_state:
+            The seed of the clone of the oversampler used in the cluster, when the oversampler has a `random_state`. If
+            `None`, the clone keeps the seed of the oversampler.
 
     Returns:
         X_new:
@@ -260,6 +256,8 @@ def generate_in_cluster(
     # Create oversampler for specific cluster and class
     class_label = next(iter(cluster_sampling_strategy.keys()))
     oversampler = clone_modify(oversampler, class_label, y_in_cluster)
+    if random_state is not None and 'random_state' in oversampler.get_params(deep=False):
+        oversampler.set_params(random_state=random_state)
     oversampler.sampling_strategy_ = cluster_sampling_strategy
     oversampler.n_features_in_ = X_in_cluster.shape[1]
 
@@ -518,7 +516,7 @@ class ClusterOverSampler(BaseOverSampler):
     ) -> tuple[FeatureArray, TargetArray] | None:
         seeds = random_state.randint(np.iinfo(np.int32).max, size=len(clusters_data))
         generated_data = Parallel(n_jobs=self.n_jobs)(
-            delayed(generate_in_cluster)(_seed(self.oversampler_, seed), self._pipeline_transformer, *data)
+            delayed(generate_in_cluster)(self.oversampler_, self._pipeline_transformer, *data, random_state=seed)
             for seed, data in zip(seeds, clusters_data, strict=True)
         )
         if generated_data:

@@ -2,20 +2,20 @@
 
 ### Requirement: Prompt optimization against the real data
 
-When `PromptGenerator` has a `prompt_optimizer`, its `refine` SHALL ask the optimizer for a new prompt per class from
-the feedback, starting from the best-scoring prompt of the class so far, SHALL run at most `n_iterations` steps per
-class, and SHALL write later rounds with the best-scoring prompt, exposing every prompt and score in `history_` and the
-chosen prompts in `prompts_`.
+When `PromptGenerator` has a `prompt_optimizer`, its private `_refine` SHALL ask the optimizer for a new prompt for its class
+from the feedback, starting from the best-scoring prompt so far, SHALL run at most `n_iterations` steps, and SHALL
+write later rounds with the best-scoring prompt, exposing every prompt and score in `history_` and the chosen prompt in
+`prompt_`.
 
 #### Scenario: Best prompt is kept, not the last one
 
 - **WHEN** the score of the last optimization step is lower than the score of an earlier step
-- **THEN** `prompts_` holds the earlier prompt and later rounds use it
+- **THEN** `prompt_` holds the earlier prompt and later rounds use it
 
 #### Scenario: Optimization stops after its steps
 
 - **WHEN** `n_iterations=2` and the sampler runs five rounds
-- **THEN** the optimizer is called twice per class and the prompt stays fixed afterwards
+- **THEN** the optimizer is called twice for each class and the prompt stays fixed afterwards
 
 ### Requirement: Optimizer interface
 

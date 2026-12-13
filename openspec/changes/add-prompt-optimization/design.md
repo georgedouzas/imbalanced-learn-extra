@@ -18,13 +18,20 @@ adds only what optimization needs on top of the shared loop.
 
 ## Decisions
 
-- The sampler builds the feedback, and the generator decides what to do with it. A generator without `refine` gets
+- The sampler builds the feedback, and the generator decides what to do with it. A generator without `_refine` gets
   none, so generators that do not learn pay nothing for it.
+- `_refine` is private. The feedback is a report, not training data, so `partial_fit` would bend its meaning, and
+  scikit-learn has no method for it. Only `TextOverSampler` calls it and only `PromptGenerator` implements it, so it
+  stays an internal agreement of the package, and custom generators get no feedback. Users turn the optimization on
+  through the public `validation_size`, `prompt_optimizer`, and `n_iterations`. It can be made public under a
+  deliberate name when a custom generator needs it.
+- The optimization cannot run inside `fit`: the generator is fitted on the texts of one class, while the feedback
+  needs a proxy classifier of all classes and the decisions of the sampler's filters.
 - The validation split lives inside `fit_resample`, so the method stays leak-free inside cross-validation of a
   pipeline. The documentation states that calling it on the full dataset before splitting leaks the validation data.
 - The loss is the minority recall on the validation split of the proxy classifier of `FidelityFilter`, retrained on
   real and accepted texts. Reusing the fidelity proxy keeps one definition of the proxy classifier.
-- Each class gets its own prompt, since the failure cases differ per class.
+- Each class gets its own prompt, held by its own fitted generator, since the failure cases differ per class.
 - Each optimization step starts from the best-scoring prompt so far, not the last one, and after `n_iterations` steps
   the prompt of the class stays fixed.
 - Texts accepted in earlier rounds are kept whatever prompt wrote them, since they passed the filters.

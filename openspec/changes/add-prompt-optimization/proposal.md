@@ -17,11 +17,11 @@ useful to any generator with settings worth tuning, so the sampler builds it onc
 
 - `TextOverSampler` gains `validation_size`, which splits the real texts of each minority class, with `random_state`,
   into texts the generator may see and validation texts that never reach it.
-- After each round, the sampler builds a feedback report for each class and passes it to the `refine(feedback)` of the
+- After each round, the sampler builds a feedback report for each class and passes it to the private `_refine(feedback)` of the
   class's fitted generator when the generator has one. The report holds the loss, the minority recall on the validation split of the proxy classifier
   retrained on real and accepted texts, the misclassified validation texts, the rejected candidates with the filter that
   rejected them, and acceptance and diversity statistics.
-- `PromptGenerator` gains `prompt_optimizer` and `n_iterations`. Its `refine` asks the optimizer for a better prompt for
+- `PromptGenerator` gains `prompt_optimizer` and `n_iterations`. Its `_refine` asks the optimizer for a better prompt for
   its class, starting from the best-scoring prompt so far, and later rounds use the best-scoring prompt.
 - Add the prompt optimizer interface and `TextGradPromptOptimizer`, the TextGrad adapter, behind the optional extra
   `textgrad`.
@@ -34,7 +34,7 @@ useful to any generator with settings worth tuning, so the sampler builds it onc
 
 ### Modified Capabilities
 
-- `text-oversampling`: adds the validation split and the feedback report passed to generators that refine.
+- `text-oversampling`: adds the validation split and the feedback report passed to `PromptGenerator`.
 
 ## Impact
 
@@ -42,6 +42,6 @@ useful to any generator with settings worth tuning, so the sampler builds it onc
 - New optional extra `textgrad` for the adapter. The default install gains no dependency.
 - The optimizer interface and `TextGradPromptOptimizer` live in the top-level private module
   `src/imblearn_extra/_prompt_optimization.py` and are re-exported from `imblearn_extra`, since
-  `add-llm-tabular-oversampler` reuses them and one data type does not import another. The `refine` of
+  `add-llm-tabular-oversampler` reuses them and one data type does not import another. The `_refine` of
   `PromptGenerator` stays in `imblearn_extra.text.generation`.
 - Tests use fakes and recorded TextGrad responses, without network access.

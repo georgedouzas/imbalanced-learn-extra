@@ -1,9 +1,8 @@
-"""Generate texts by prompting a caller-supplied LLM with real examples of a class."""
+"""Sample texts by prompting a caller-supplied LLM with real examples of a class."""
 
 # Author: Georgios Douzas <gdouzas@icloud.com>
 # License: MIT
 
-from collections.abc import Hashable
 from numbers import Integral
 from typing import ClassVar, Self
 
@@ -26,9 +25,10 @@ DEFAULT_TEMPLATE = (
 
 
 class PromptGenerator(BaseEstimator):
-    """Write new texts of a class by prompting an LLM with real texts of the class.
+    """Sample new texts of a class by prompting an LLM with real texts of the class.
 
-    Each prompt shows `n_seed_examples` real texts of the target class, drawn at random, and asks for at most
+    The generator is fitted on the real texts of one class, as `TextOverSampler` does for each class it oversamples.
+    Each prompt names the class, shows `n_seed_examples` of the real texts, drawn at random, and asks for at most
     `batch_size` new texts. The LLM is reached only through the `llm` callable, so the caller chooses the model and
     holds the credentials.
 
@@ -37,17 +37,19 @@ class PromptGenerator(BaseEstimator):
             A callable taking a prompt and a number of samples and returning a list of strings.
 
         template:
-            The prompt template, with the fields `{label}`, `{examples}`, and `{n_samples}`. If `None`, a default
-            template asking for varied texts of the class.
+            The prompt template, with the fields `{label}`, `{examples}`, and `{n_samples}`. The label is the class of
+            the fitted texts, or their classes separated by commas. If `None`, a default template asking for varied
+            texts of the class.
 
         n_seed_examples:
-            The number of real texts of the target class shown in each prompt.
+            The number of real texts shown in each prompt.
 
         batch_size:
             The largest number of texts asked for in one prompt.
 
         max_calls:
-            The largest number of LLM calls, across all classes. If `None`, there is no limit.
+            The largest number of LLM calls of the fitted generator. `TextOverSampler` fits one generator per class,
+            so the cap applies to each class. If `None`, there is no limit.
 
         memory:
             Used to cache the LLM responses, as in scikit-learn's `Pipeline`. By default, no caching is performed. If
@@ -62,8 +64,11 @@ class PromptGenerator(BaseEstimator):
             - If `None`, `TextOverSampler` seeds it from its own `random_state`.
 
     Attributes:
-        texts_ (dict):
-            The real texts of each class.
+        texts_ (numpy.ndarray):
+            The real texts.
+
+        classes_ (numpy.ndarray):
+            The classes of the real texts.
 
         random_state_ (np.random.RandomState):
             The random number generator of the seed examples.
@@ -76,7 +81,7 @@ class PromptGenerator(BaseEstimator):
         >>> def llm(prompt, n_samples):
         ...     return [f'a new text {index}' for index in range(n_samples)]
         >>> generator = PromptGenerator(llm=llm, random_state=0)
-        >>> generator.fit(['a', 'b', 'c'], [0, 0, 1]).generate(1, 2)
+        >>> generator.fit(['a', 'b'], [1, 1]).sample(2)
         ['a new text 0', 'a new text 1']
     """
 
@@ -108,14 +113,13 @@ class PromptGenerator(BaseEstimator):
         self.memory = memory
         self.random_state = random_state
 
-    def _prompt(self: Self, target_class: Hashable, n_samples: int) -> str:
-        """Build a prompt asking for texts of the class, with seed examples drawn at random."""
-        texts = self.texts_[target_class]
-        size = min(self.n_seed_examples, len(texts))
-        examples = texts[self.random_state_.choice(len(texts), size=size, replace=False)]
+    def _prompt(self: Self, n_samples: int) -> str:
+        """Build a prompt asking for texts of the fitted classes, with seed examples drawn at random."""
+        size = min(self.n_seed_examples, len(self.texts_))
+        examples = self.texts_[self.random_state_.choice(len(self.texts_), size=size, replace=False)]
         template = DEFAULT_TEMPLATE if self.template is None else self.template
         return template.format(
-            label=target_class,
+            label=', '.join(str(label) for label in self.classes_),
             examples='\n'.join(f'- {example}' for example in examples),
             n_samples=n_samples,
         )
@@ -148,11 +152,11 @@ class PromptGenerator(BaseEstimator):
 
     @_fit_context(prefer_skip_nested_validation=True)
     def fit(self: Self, X: npt.ArrayLike, y: npt.ArrayLike) -> Self:
-        """Store the real texts of each class.
+        """Store the real texts and their classes.
 
         Args:
             X:
-                The real texts, as a one-dimensional sequence of strings.
+                The real texts of a class, as a one-dimensional sequence of strings.
 
             y:
                 The class label of each real text.
@@ -160,20 +164,17 @@ class PromptGenerator(BaseEstimator):
         Returns:
             The fitted generator.
         """
-        texts, labels = check_texts(X), np.asarray(y)
-        self.texts_ = {label: texts[labels == label] for label in np.unique(labels)}
+        self.texts_ = check_texts(X)
+        self.classes_ = np.unique(np.asarray(y))
         self.random_state_ = check_random_state(self.random_state)
         self.n_calls_ = 0
         self._n_requests: int = 0
         return self
 
-    def generate(self: Self, target_class: Hashable, n_samples: int) -> list[str]:
-        """Ask the LLM for new texts of the class, in batches of at most `batch_size`.
+    def sample(self: Self, n_samples: int = 1) -> list[str]:
+        """Ask the LLM for new texts of the fitted class, in batches of at most `batch_size`.
 
         Args:
-            target_class:
-                The class of the texts to write.
-
             n_samples:
                 The number of texts to ask for.
 
@@ -185,7 +186,7 @@ class PromptGenerator(BaseEstimator):
         texts: list[str] = []
         while len(texts) < n_samples and not (texts and self._budget_spent()):
             batch_size = min(self.batch_size, n_samples - len(texts))
-            batch = self._ask(self._prompt(target_class, batch_size), batch_size)
+            batch = self._ask(self._prompt(batch_size), batch_size)
             if not batch:
                 break
             texts.extend(batch)

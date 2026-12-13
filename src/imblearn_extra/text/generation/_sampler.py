@@ -25,22 +25,26 @@ from ._texts import check_texts, embed
 class TextOverSampler(BaseOverSampler):
     """Oversample text classification data with new texts written by a generator and kept by filters.
 
-    The sampler embeds the real texts, fits the generator on them, and asks it, round after round, for the texts each
-    class still misses. A candidate is kept only when every filter accepts it. The rounds stop when the sampling
-    strategy is met, after `max_rounds`, or when the generator spends its LLM call budget.
+    For each class to oversample, the sampler fits a clone of the generator on the real texts of the class and clones
+    of the filters on the embeddings of all real texts, and asks the generator, round after round, for the texts the
+    class still misses. A candidate is kept only when every filter predicts 1 for it, and is then passed to
+    `partial_fit` of the filters that have it. The rounds stop when the sampling strategy is met, after `max_rounds`,
+    or when the generators spend their LLM call budget.
 
     Args:
         generator:
-            A scikit-learn estimator with `fit(X, y)` on the real texts and `generate(target_class, n_samples)`
-            returning a list of strings, such as `PromptGenerator`.
+            A scikit-learn estimator with `fit(X, y)` on the real texts of a class and `sample(n_samples)` returning a
+            list of new texts of the class, such as `PromptGenerator`.
 
         embedder:
             A callable taking a sequence of texts and returning their embeddings, one row per text.
 
         filters:
-            The filters a candidate must pass. If `None`, `NoveltyFilter` with its default parameters, which rejects
-            near duplicates only. Add `FidelityFilter` or `SupportFilter` when the generator often writes off-label or
-            off-topic texts. An empty list accepts every candidate.
+            The filters a candidate must pass, each a scikit-learn estimator with `fit(X, y)` on the embeddings of the
+            real texts and whether each is of the class, and `predict(X)` returning 1 to accept a candidate and -1 to
+            reject it. If `None`, `NoveltyFilter` with its default parameters, which rejects near duplicates only. Add
+            `FidelityFilter` or `SupportFilter` when the generator often writes off-label or off-topic texts. An empty
+            list accepts every candidate.
 
         sampling_strategy:
             Sampling information to resample the data set, as in imbalanced-learn's oversamplers.
@@ -49,7 +53,8 @@ class TextOverSampler(BaseOverSampler):
             The largest number of times the generator is asked for the texts still missing per class.
 
         random_state:
-            Control the randomization of the algorithm. It seeds the generator when its own `random_state` is `None`.
+            Control the randomization of the algorithm. It seeds the generators when their own `random_state` is
+            `None`.
 
             - If int, `random_state` is the seed used by the random number generator.
             - If `RandomState` instance, random_state is the random number generator.
@@ -60,15 +65,15 @@ class TextOverSampler(BaseOverSampler):
             Dictionary containing the information to sample the dataset. The keys correspond to the class labels from
             which to sample and the values are the number of samples to sample.
 
-        generator_ (BaseEstimator):
-            The fitted clone of the generator.
+        generators_ (dict):
+            The fitted clone of the generator for each oversampled class.
 
-        filters_ (list):
-            The fitted clones of the filters.
+        filters_ (dict):
+            The fitted clones of the filters for each oversampled class.
 
         history_ (list):
             One dict per evaluated candidate, with its `text`, `class`, `round`, whether it was `accepted`, and the
-            `reason` of a rejection.
+            `reason` of a rejection, the class name of the filter that rejected it.
 
     Examples:
         >>> from collections import Counter
@@ -88,7 +93,7 @@ class TextOverSampler(BaseOverSampler):
 
     _parameter_constraints: ClassVar[dict[str, list[object]]] = {
         **BaseOverSampler._parameter_constraints,
-        'generator': [HasMethods(['fit', 'generate'])],
+        'generator': [HasMethods(['fit', 'sample'])],
         'embedder': [callable],
         'filters': [list, None],
         'max_rounds': [Interval(Integral, 1, None, closed='left')],
@@ -130,15 +135,10 @@ class TextOverSampler(BaseOverSampler):
         check_consistent_length(texts, y)
         return texts, np.asarray(y), binarize_y
 
-    def _rejection(
-        self: Self,
-        embedding: npt.NDArray[np.floating[Any]],
-        target_class: Hashable,
-    ) -> str | None:
-        """Return the reason of the first filter that rejects the candidate, or `None`."""
-        accepted = np.asarray(self._accepted_embeddings[target_class]).reshape(-1, embedding.size)
-        reasons = (filter_.reject(embedding[None, :], target_class, accepted) for filter_ in self.filters_)
-        return next((reason for reason in reasons if reason is not None), None)
+    def _rejection(self: Self, embedding: npt.NDArray[np.floating[Any]], target_class: Hashable) -> str | None:
+        """Return the class name of the first filter that rejects the candidate, or `None`."""
+        rejecting = (filter_ for filter_ in self.filters_[target_class] if filter_.predict(embedding[None, :])[0] == -1)
+        return next((type(filter_).__name__ for filter_ in rejecting), None)
 
     def _filter(self: Self, candidates: list[str], target_class: Hashable, round_: int) -> None:
         """Keep the candidates that pass every filter, until the class misses no text."""
@@ -153,26 +153,35 @@ class TextOverSampler(BaseOverSampler):
             )
             if reason is None:
                 self._accepted[target_class].append(text)
-                self._accepted_embeddings[target_class].append(embedding)
                 self._missing[target_class] -= 1
+                for filter_ in self.filters_[target_class]:
+                    if hasattr(filter_, 'partial_fit'):
+                        filter_.partial_fit(embedding[None, :])
 
     def _run_round(self: Self, round_: int) -> None:
-        """Ask the generator for the texts each class still misses and filter them."""
+        """Ask the generator of each class for the texts the class still misses and filter them."""
         for target_class, n_missing in self._missing.items():
-            if n_missing:
-                candidates = check_strings(self.generator_, self.generator_.generate(target_class, n_missing))
-                self._filter(candidates, target_class, round_)
+            if not n_missing or target_class in self._exhausted:
+                continue
+            generator = self.generators_[target_class]
+            try:
+                candidates = check_strings(generator, generator.sample(n_missing))
+            except CallBudgetExhaustedError:
+                self._exhausted.add(target_class)
+                continue
+            self._filter(candidates, target_class, round_)
 
     def _generate(self: Self) -> str | None:
         """Run the rounds, and return why they stopped before the strategy was met, or `None`."""
         for round_ in range(self.max_rounds):
-            if not any(self._missing.values()):
-                return None
-            try:
-                self._run_round(round_)
-            except CallBudgetExhaustedError:
-                return 'the LLM call budget was spent'
-        return f'{self.max_rounds} rounds were run' if any(self._missing.values()) else None
+            if all(not n_missing or label in self._exhausted for label, n_missing in self._missing.items()):
+                break
+            self._run_round(round_)
+        if not any(self._missing.values()):
+            return None
+        if any(self._missing[label] for label in self._exhausted):
+            return 'the LLM call budget was spent'
+        return f'{self.max_rounds} rounds were run'
 
     def _fit_resample(
         self: Self,
@@ -181,15 +190,18 @@ class TextOverSampler(BaseOverSampler):
     ) -> tuple[npt.NDArray[np.object_], npt.NDArray[Any]]:
         random_state = check_random_state(self.random_state)
         embeddings = embed(self.embedder, X)
-        self.generator_ = seed_unseeded(clone(self.generator), random_state).fit(X, y)
         filters = [NoveltyFilter()] if self.filters is None else self.filters
-        self.filters_ = [clone(filter_).fit(embeddings, y) for filter_ in filters]
-        self.history_: list[dict[str, Any]] = []
         self._missing = {label: n for label, n in self.sampling_strategy_.items() if n > 0}
+        self.generators_ = {}
+        self.filters_ = {}
+        for label in self._missing:
+            is_class = y == label
+            generator = seed_unseeded(clone(self.generator), random_state)
+            self.generators_[label] = generator.fit(X[is_class], y[is_class])
+            self.filters_[label] = [clone(filter_).fit(embeddings, is_class) for filter_ in filters]
+        self.history_: list[dict[str, Any]] = []
         self._accepted: dict[Any, list[str]] = {label: [] for label in self._missing}
-        self._accepted_embeddings: dict[Any, list[npt.NDArray[np.floating[Any]]]] = {
-            label: [] for label in self._missing
-        }
+        self._exhausted: set[Any] = set()
         stop_reason = self._generate()
         if stop_reason is not None:
             obtained = ', '.join(f'{label}: {len(texts)}' for label, texts in self._accepted.items())

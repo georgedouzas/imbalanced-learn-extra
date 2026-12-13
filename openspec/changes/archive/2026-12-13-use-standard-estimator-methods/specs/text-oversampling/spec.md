@@ -1,0 +1,49 @@
+## MODIFIED Requirements
+
+### Requirement: Pluggable generator
+
+The sampler SHALL obtain candidates only by calling `sample(n_samples)` on clones of `generator`, one per class to
+oversample, each fitted on the real texts and labels of its class and seeded from the sampler's `random_state` when
+its own is `None`, and SHALL raise `InvalidParameterError` naming the missing methods when `generator` has no `fit` or
+no `sample`.
+
+#### Scenario: A custom generator is used
+
+- **WHEN** the sampler runs with a generator object that returns fixed texts
+- **THEN** the returned texts are filtered and appended, and the fitted clones are exposed in `generators_` by class
+
+### Requirement: Prompt generator
+
+`PromptGenerator` SHALL build each prompt from `template`, the classes of the labels it was fitted on, and
+`n_seed_examples` of the real texts it was fitted on, drawn with its `random_state`, and SHALL obtain texts only
+through the `llm` callable the caller passes.
+
+#### Scenario: Seed texts come from the target class
+
+- **WHEN** the sampler runs with a `PromptGenerator` and a recording fake LLM
+- **THEN** every recorded prompt holds only texts of the class it asks for
+
+### Requirement: Filtering of generated texts
+
+The sampler SHALL fit clones of the filters, one set per class to oversample, on the embeddings of the real texts and a
+target marking the texts of the class, SHALL accept a candidate only when `predict` of every filter returns 1 for it,
+and SHALL pass each accepted embedding to `partial_fit` of the filters that have it. The default `NoveltyFilter`
+SHALL reject a candidate whose maximum cosine similarity to the real texts and to the accepted texts reaches the
+duplicate threshold. An empty `filters` list SHALL accept every candidate.
+
+#### Scenario: Copies of real texts are rejected
+
+- **WHEN** the generator returns a real text verbatim
+- **THEN** the text is rejected and recorded in `history_` with `'NoveltyFilter'` as its reason
+
+#### Scenario: Off-label texts are rejected
+
+- **WHEN** the filters include `FidelityFilter` and the generator returns a text the proxy classifier assigns to
+  another class
+- **THEN** the text is rejected with `'FidelityFilter'` as its reason
+
+#### Scenario: Off-label texts are kept by default
+
+- **WHEN** the filters are left to their default and the generator returns a new text the proxy classifier would
+  assign to another class
+- **THEN** the text is accepted

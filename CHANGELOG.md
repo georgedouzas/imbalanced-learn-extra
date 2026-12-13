@@ -6,6 +6,19 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/)
 and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.html).
 
 <!-- insertion marker -->
+## [0.5.0](https://github.com/georgedouzas/imbalanced-learn-extra/releases/tag/0.5.0) - 2026-12-13
+
+<small>[Compare with 0.4.0](https://github.com/georgedouzas/imbalanced-learn-extra/compare/0.4.0...0.5.0)</small>
+
+### Features
+
+- add regression oversampling through RegressionOverSampler ([4f15800](https://github.com/georgedouzas/imbalanced-learn-extra/commit/4f158006400baac74b6299a6b7cf11b642035bf6) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+### Docs
+
+- plan regression oversampling through RegressionOverSampler ([4c74595](https://github.com/georgedouzas/imbalanced-learn-extra/commit/4c7459534ab025d90753a62fef39d697a80e3da3) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+- Cite the JORS software paper as the main reference of the package ([acf461e](https://github.com/georgedouzas/imbalanced-learn-extra/commit/acf461e903d67da6ce5956202b17a82e5059c622) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
 ## [0.4.0](https://github.com/georgedouzas/imbalanced-learn-extra/releases/tag/0.4.0) - 2026-12-13
 
 <small>[Compare with 0.3.0](https://github.com/georgedouzas/imbalanced-learn-extra/compare/0.3.0...0.4.0)</small>
@@ -27,6 +40,10 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 - Consolidate the type aliases in _types with consistent names ([45be7cf](https://github.com/georgedouzas/imbalanced-learn-extra/commit/45be7cf62379b0e714b713911f0ca980728621b3) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 - Seed each cluster job inside generate_in_cluster and drop _seed ([0bf1902](https://github.com/georgedouzas/imbalanced-learn-extra/commit/0bf1902061ea89a7b718f1f1f44cfc7e093ac312) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+### Chore
+
+- Release 0.4.0 ([b350bb1](https://github.com/georgedouzas/imbalanced-learn-extra/commit/b350bb1a650bc363887bc8adce3140994b492143) by georgedouzas).
 
 ## [0.3.0](https://github.com/georgedouzas/imbalanced-learn-extra/releases/tag/0.3.0) - 2026-12-11
 

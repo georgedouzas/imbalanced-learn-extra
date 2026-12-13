@@ -13,7 +13,7 @@ Users should know when the library's samplers are the right tool and when thresh
 ## What Changes
 
 - Add a user guide section on when to oversample: weak and local learners, pipelines where the threshold cannot be
-  tuned, and samplers that add information from outside the data, such as the LLM and generative samplers.
+  tuned, and samplers that add information from outside the data, such as `TextOverSampler` with an LLM.
 - State plainly that oversampling distorts predicted probabilities, and point to `TunedThresholdClassifierCV` and
   `CalibratedClassifierCV` in scikit-learn.
 - Add an example comparing an oversampler with threshold tuning on a weak and a strong classifier.

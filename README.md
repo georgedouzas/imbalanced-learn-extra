@@ -109,6 +109,11 @@ They also implement a `fit_resample` method to resample `X` and `y`:
 X_resampled, y_resampled = clustering_based_oversampler.fit_resample(X, y)
 ```
 
+Oversampling is not always the right tool for imbalanced data. For strong classifiers, tuning the decision threshold
+often works as well and keeps the predicted probabilities calibrated. The section
+[When to oversample](https://georgedouzas.github.io/imbalanced-learn-extra/overview/user_guide/#when-to-oversample) of
+the user guide says when to use the samplers of this package and when to tune the threshold instead.
+
 ## Citing `imbalanced-learn-extra`
 
 If you use `imbalanced-learn-extra` in your work, please cite its software paper:

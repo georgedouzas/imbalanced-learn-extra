@@ -51,6 +51,38 @@ without a deprecation period, so each import needs the change below.
 For example, `from imblearn_extra.tabular.clover import KMeansSMOTE` becomes
 `from imblearn_extra.classification.tabular.clover import KMeansSMOTE`.
 
+## When to oversample
+
+Oversampling is not a general fix for imbalanced data. On 73 datasets, Elor and Averbuch-Elor[^6] found that balancing
+the data helps weak classifiers but not strong ones such as gradient-boosted trees, that tuning the decision threshold
+works as well as balancing, and that random oversampling matches the SMOTE variants. In risk prediction, van den
+Goorbergh et al.[^7] found that imbalance corrections ruin the calibration of the predicted probabilities without
+improving the ROC AUC.
+
+Much of what oversampling does to a model is to move the point where it calls a sample positive. A classifier trained
+on imbalanced data with the default threshold of 0.5 finds few minority samples, and a classifier trained on balanced
+data finds more, but scikit-learn can move the threshold of the first one directly:
+
+- `TunedThresholdClassifierCV` picks the threshold of a binary classifier that maximizes a metric, such as the F1
+  score, by internal cross-validation, and leaves the data and the model unchanged.
+- The `class_weight` parameter of many scikit-learn classifiers weights the minority class instead of copying it.
+
+Oversampling is the right tool when one of these holds:
+
+- The learner is weak or local, such as k-nearest neighbors or a shallow tree, so synthetic samples change what it
+  learns, not only its threshold.
+- The threshold cannot be tuned, for example in a pipeline that ends in `predict` with a fixed threshold, or in a
+  multi-class problem, where `TunedThresholdClassifierCV` does not apply.
+- The sampler adds information from outside the data, as `TextOverSampler` does when an LLM writes new texts.
+
+Oversampling distorts the predicted probabilities, because the model is trained on a class prior that the real data
+does not have. When the probabilities matter, as in risk prediction, tune the threshold instead, or calibrate the
+resampled model with `CalibratedClassifierCV`, which fits it on resampled training folds and calibrates it on held-out
+folds of the original data.
+
+The example [When to oversample](../generated/examples/plot_when_to_oversample.md) compares SMOTE and threshold tuning
+for k-nearest neighbors and gradient boosting on a benchmark dataset.
+
 ## Clustering-based oversampling
 
 Initially, we generate multi-class imbalanced data represented by the input data `X` and targets `y`:
@@ -462,3 +494,8 @@ wraps.
     Sciences, Volume 501, 2019.](https://www.sciencedirect.com/science/article/abs/pii/S0020025519305353?via%3Dihub)  
 [^5]: [L. Camacho, G. Douzas, F. Bacao, "Geometric SMOTE for regression", Expert Systems with Applications, vol. 193,
     116387, 2022.](https://doi.org/10.1016/j.eswa.2021.116387)  
+[^6]: [Y. Elor, H. Averbuch-Elor, "To SMOTE, or not to SMOTE?", arXiv:2201.08528,
+    2022.](https://arxiv.org/abs/2201.08528)  
+[^7]: [R. van den Goorbergh, M. van Smeden, D. Timmerman, B. Van Calster, "The harm of class imbalance corrections for
+    risk prediction models: illustration and simulation using logistic regression", Journal of the American Medical
+    Informatics Association, vol. 29, no. 9, pp. 1525-1534, 2022.](https://doi.org/10.1093/jamia/ocac093)  

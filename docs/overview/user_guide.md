@@ -51,9 +51,9 @@ without a deprecation period, so each import needs the change below.
 For example, `from imblearn_extra.tabular.clover import KMeansSMOTE` becomes
 `from imblearn_extra.classification.tabular.clover import KMeansSMOTE`.
 
-## Clustering-based oversamping
+## Clustering-based oversampling
 
-Initially, we generate multi-class imbalanced data represented by the imput data `X` and targets `y`:
+Initially, we generate multi-class imbalanced data represented by the input data `X` and targets `y`:
 
 ```python
 >>> from collections import Counter
@@ -180,6 +180,8 @@ objects of the `ClusterOverSampler` class:
 >>> from imblearn.over_sampling import SMOTE
 >>> agg_smote = ClusterOverSampler(oversampler=SMOTE(random_state=5), clusterer=AgglomerativeClustering())
 >>> agg_smote.fit(X, y)
+ClusterOverSampler(clusterer=AgglomerativeClustering(),
+                   oversampler=SMOTE(random_state=5))
 >>> agg_smote.distributor_
 DensityDistributor()
 ```
@@ -235,7 +237,7 @@ Initially, we generate multi-class imbalanced data represented by the input data
 >>> from sklearn.datasets import make_classification
 >>> X, y = make_classification(n_classes=3, weights=[0.10, 0.10, 0.80], random_state=0, n_informative=10)
 >>> print(sorted(Counter(y).items()))
-[(0, 10), (1, 10), (2, 80)]
+[(np.int64(0), 10), (np.int64(1), 10), (np.int64(2), 80)]
 ```
 
 We can use `GeometricSMOTE` to resample the data:
@@ -261,25 +263,27 @@ DecisionTreeClassifier()
 `GeometricSMOTE` can be used also in a machine learning pipeline:
 
 ```python
-from imblearn.pipeline import make_pipeline
-pipeline = make_pipeline(GeometricSMOTE(), DecisionTreeClassifier())
-pipeline.fit(X, y)
+>>> from imblearn.pipeline import make_pipeline
+>>> pipeline = make_pipeline(GeometricSMOTE(), DecisionTreeClassifier())
+>>> pipeline.fit(X, y)
 Pipeline(steps=[('geometricsmote', GeometricSMOTE()),
                 ('decisiontreeclassifier', DecisionTreeClassifier())])
 ```
 
 ### Compatibility
 
-The API of `imblearn_extra` is fully compatible to [imbalanced-learn]. Particularly for clustering-based oversampling, any
-oversampler from cluster-over-sampling that does not use clustering, i.e. when ``clusterer=None``, is equivalent to the
-corresponding [imbalanced-learn] oversampler:
+The API of `imblearn_extra` is fully compatible with [imbalanced-learn]. In particular, `ClusterOverSampler` without
+clustering, with `clusterer=None`, treats all samples as one cluster and applies the oversampler to it. It returns the
+original samples followed by as many synthetic samples per class, in the same class order, as the [imbalanced-learn]
+oversampler alone. The synthetic samples themselves differ, because each cluster job draws its own seed from the
+`random_state` of `ClusterOverSampler`:
 
 ```python
 >>> import numpy as np
 >>> X_res_im, y_res_im = SMOTE(random_state=5).fit_resample(X, y)
 >>> X_res_cl, y_res_cl = ClusterOverSampler(SMOTE(random_state=5), clusterer=None).fit_resample(X, y)
->>> np.testing.assert_equal(X_res_im, X_res_cl)
 >>> np.testing.assert_equal(y_res_im, y_res_cl)
+>>> np.testing.assert_equal(X_res_im[: len(X)], X_res_cl[: len(X)])
 ```
 
 ## Text oversampling

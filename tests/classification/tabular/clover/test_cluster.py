@@ -460,6 +460,15 @@ def test_fit_resample_unseeded_inner_estimators():
     np.testing.assert_array_equal(y_res1, y_res2)
 
 
+def test_fit_resample_without_clusterer():
+    """Test that no clusterer gives the resampled targets, the original samples, and the shape of the oversampler."""
+    X_res_im, y_res_im = SMOTE(random_state=5).fit_resample(X, y)
+    X_res_cl, y_res_cl = ClusterOverSampler(SMOTE(random_state=5), clusterer=None).fit_resample(X, y)
+    np.testing.assert_array_equal(y_res_cl, y_res_im)
+    np.testing.assert_array_equal(X_res_cl[: len(X)], X)
+    assert X_res_cl.shape == X_res_im.shape
+
+
 def test_fit_resample_independent_cluster_streams(monkeypatch):
     """Test that every cluster job draws from its own random stream."""
     first_draws = []

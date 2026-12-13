@@ -10,13 +10,12 @@ from math import sqrt
 from numbers import Integral
 from typing import ClassVar, Self
 
-import numpy as np
 from imblearn.over_sampling.base import BaseOverSampler
 from sklearn.base import clone
 from sklearn.neighbors import NearestNeighbors
 from sklearn.utils._param_validation import Interval, RealNotInt
 
-from ..._types import FeatureArray, TargetArray
+from ..._types import Array, FeatureArray, RandomStateLike
 from ..smote import GeometricSMOTE
 from ._cluster import ClusterOverSampler
 from ._density import DensityDistributor
@@ -155,10 +154,10 @@ class GeometricSOMO(ClusterOverSampler):
         distributor_ (imblearn_extra.tabular.clover.DensityDistributor):
             A fitted `imblearn_extra.tabular.clover.DensityDistributor` instance.
 
-        labels_ (Labels):
+        labels_ (numpy.ndarray):
             Labels of each sample.
 
-        neighbors_ (Neighbors):
+        neighbors_ (numpy.ndarray):
             An array that contains all neighboring pairs with each row being
             a unique neighboring pair.
 
@@ -215,8 +214,8 @@ class GeometricSOMO(ClusterOverSampler):
 
     def __init__(
         self: Self,
-        sampling_strategy: dict[int, int] | str | float | Callable[[TargetArray], dict[int, int]] = 'auto',
-        random_state: np.random.RandomState | int | None = None,
+        sampling_strategy: dict[int, int] | str | float | Callable[[Array], dict[int, int]] = 'auto',
+        random_state: RandomStateLike = None,
         k_neighbors: NearestNeighbors | int = 5,
         truncation_factor: float = 1.0,
         deformation_factor: float = 0.0,
@@ -228,9 +227,7 @@ class GeometricSOMO(ClusterOverSampler):
         raise_error: bool = True,
         n_jobs: int | None = None,
     ) -> None:
-        self.sampling_strategy: dict[int, int] | str | float | Callable[[TargetArray], dict[int, int]] = (
-            sampling_strategy
-        )
+        self.sampling_strategy: dict[int, int] | str | float | Callable[[Array], dict[int, int]] = sampling_strategy
         self.random_state = random_state
         self.k_neighbors = k_neighbors
         self.truncation_factor = truncation_factor
@@ -251,7 +248,7 @@ class GeometricSOMO(ClusterOverSampler):
         """Return that the sampler rejects strings, since its GeometricSMOTE has no categorical features."""
         return False
 
-    def _check_estimators(self: Self, X: FeatureArray, y: TargetArray) -> Self:
+    def _check_estimators(self: Self, X: FeatureArray, y: Array) -> Self:
         """Check various estimators."""
         # Check oversampler
         self.oversampler_ = GeometricSMOTE(

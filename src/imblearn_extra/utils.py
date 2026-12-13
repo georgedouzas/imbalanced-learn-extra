@@ -10,6 +10,11 @@ from ._types import LLM, EstimatorT
 from .errors import CallBudgetExhaustedError, InvalidOutputError
 
 
+def _call(llm: LLM, prompt: str, n_samples: int, request: int) -> list[str]:
+    """Call the LLM and check its responses. The request number is part of the cache key only."""
+    return check_strings(llm, llm(prompt, n_samples))
+
+
 def check_strings(producer: object, values: object) -> list[str]:
     """Return the values a caller-supplied object produced, or raise when they are not a list of strings.
 
@@ -60,11 +65,6 @@ def seed_unseeded(estimator: EstimatorT, random_state: np.random.RandomState) ->
     if estimator.get_params(deep=False).get('random_state', 0) is None:
         estimator.set_params(random_state=random_state.randint(np.iinfo(np.int32).max))
     return estimator
-
-
-def _call(llm: LLM, prompt: str, n_samples: int, request: int) -> list[str]:
-    """Call the LLM and check its responses. The request number is part of the cache key only."""
-    return check_strings(llm, llm(prompt, n_samples))
 
 
 def ask_llm(

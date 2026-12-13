@@ -1,9 +1,13 @@
-"""Define the type aliases shared across the package."""
+"""Define the type aliases shared across the package.
+
+Array-likes accepted before validation end in `Like`, validated arrays in `Array`, and arrays of a single dtype are
+named after it.
+"""
 
 # Author: Georgios Douzas <gdouzas@icloud.com>
 # License: MIT
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import Any, TypeAlias, TypeVar
 
 import numpy as np
@@ -11,15 +15,19 @@ import numpy.typing as npt
 from scipy import sparse
 from sklearn.base import BaseEstimator
 
-InputData = npt.ArrayLike | sparse.spmatrix | sparse.sparray
-Targets = npt.ArrayLike
+FeatureLike: TypeAlias = npt.ArrayLike | sparse.spmatrix | sparse.sparray
+TargetLike: TypeAlias = npt.ArrayLike
+RandomStateLike: TypeAlias = np.random.RandomState | int | None
+Array: TypeAlias = npt.NDArray[Any]
 FeatureArray: TypeAlias = npt.NDArray[Any] | sparse.spmatrix | sparse.sparray
-TargetArray = npt.NDArray[Any]
-Labels = npt.NDArray[np.integer[Any]]
-Neighbors = npt.NDArray[np.integer[Any]]
-MultiLabel = tuple[int, int]
-IntraDistribution = dict[MultiLabel, float]
-InterDistribution = dict[tuple[MultiLabel, MultiLabel], float]
-Density = dict[MultiLabel, float]
+BoolArray: TypeAlias = npt.NDArray[np.bool_]
+IntArray: TypeAlias = npt.NDArray[np.integer[Any]]
+FloatArray: TypeAlias = npt.NDArray[np.floating[Any]]
+ObjectArray: TypeAlias = npt.NDArray[np.object_]
+ClusterClass: TypeAlias = tuple[int, int]
+IntraDistribution: TypeAlias = dict[ClusterClass, float]
+InterDistribution: TypeAlias = dict[tuple[ClusterClass, ClusterClass], float]
+Density: TypeAlias = dict[ClusterClass, float]
 EstimatorT = TypeVar('EstimatorT', bound=BaseEstimator)
-LLM = Callable[[str, int], list[str]]
+LLM: TypeAlias = Callable[[str, int], list[str]]
+Embedder: TypeAlias = Callable[[Sequence[str]], npt.ArrayLike]

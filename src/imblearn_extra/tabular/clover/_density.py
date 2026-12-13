@@ -16,7 +16,7 @@ import numpy as np
 from sklearn.metrics.pairwise import euclidean_distances
 from sklearn.utils._param_validation import Interval, StrOptions
 
-from ..._types import FeatureArray, Labels, MultiLabel, Neighbors, TargetArray
+from ..._types import Array, ClusterClass, FeatureArray, IntArray
 from ._distribution import BaseDistributor
 
 
@@ -81,7 +81,7 @@ class DensityDistributor(BaseDistributor):
         distribution_ratio_ (float):
             A copy of the parameter in the constructor.
 
-        filtered_clusters_ (List[MultiLabel]):
+        filtered_clusters_ (list):
             Each element is a tuple of `(cluster_label, class_label)` pairs.
 
         filtering_threshold_ (float):
@@ -96,10 +96,10 @@ class DensityDistributor(BaseDistributor):
             Each dict key is a multi-label tuple of shape `(cluster_label,
             class_label)` while the  values are the proportion of samples per class.
 
-        labels_ (Labels):
+        labels_ (numpy.ndarray):
             Labels of each sample.
 
-        neighbors_ (Neighbors):
+        neighbors_ (numpy.ndarray):
             An array that contains all neighboring pairs. Each row is
             a unique neighboring pair.
 
@@ -112,10 +112,10 @@ class DensityDistributor(BaseDistributor):
         sparsity_based_ (bool):
             A copy of the parameter in the constructor.
 
-        unique_class_labels_ (Labels):
+        unique_class_labels_ (numpy.ndarray):
             An array of unique class labels.
 
-        unique_cluster_labels_ (Labels):
+        unique_cluster_labels_ (numpy.ndarray):
             An array of unique cluster labels.
 
     Examples:
@@ -163,8 +163,8 @@ class DensityDistributor(BaseDistributor):
     def _check_parameters(
         self: Self,
         X: FeatureArray,
-        y: TargetArray,
-        neighbors: Neighbors | None,
+        y: Array,
+        neighbors: IntArray | None,
     ) -> Self:
         """Check distributor parameters."""
 
@@ -192,7 +192,7 @@ class DensityDistributor(BaseDistributor):
         self.distribution_ratio_ = self.distribution_ratio
         return self
 
-    def _identify_filtered_clusters(self: Self, y: TargetArray) -> Self:
+    def _identify_filtered_clusters(self: Self, y: Array) -> Self:
         """Identify the filtered clusters."""
         # Generate multi-label
         multi_labels: list[tuple[int, int]] = list(zip(self.labels_, y, strict=True))
@@ -215,7 +215,7 @@ class DensityDistributor(BaseDistributor):
 
         return self
 
-    def _calculate_clusters_density(self: Self, X: FeatureArray, y: TargetArray) -> Self:
+    def _calculate_clusters_density(self: Self, X: FeatureArray, y: Array) -> Self:
         """Calculate the density of the filtered clusters."""
         self.clusters_density_: dict[tuple[int, int], float] = {}
 
@@ -253,7 +253,7 @@ class DensityDistributor(BaseDistributor):
             }
         return self
 
-    def _filtered_neighbors(self: Self) -> list[tuple[MultiLabel, MultiLabel]]:
+    def _filtered_neighbors(self: Self) -> list[tuple[ClusterClass, ClusterClass]]:
         """Return the neighboring cluster pairs that are filtered for a common class."""
         class_labels = {class_label for _, class_label in self.filtered_clusters_}
         return [
@@ -265,9 +265,9 @@ class DensityDistributor(BaseDistributor):
     def _intra_distribute(
         self: Self,
         X: FeatureArray,
-        y: TargetArray,
-        labels: Labels | None,
-        neighbors: Neighbors | None,
+        y: Array,
+        labels: IntArray | None,
+        neighbors: IntArray | None,
     ) -> Self:
         """In the clusters distribution.
 
@@ -302,9 +302,9 @@ class DensityDistributor(BaseDistributor):
     def _inter_distribute(
         self: Self,
         X: FeatureArray,
-        y: TargetArray,
-        labels: Labels | None,
-        neighbors: Neighbors | None,
+        y: Array,
+        labels: IntArray | None,
+        neighbors: IntArray | None,
     ) -> Self:
         """Between the clusters distribution.
 
@@ -343,9 +343,9 @@ class DensityDistributor(BaseDistributor):
     def _fit(
         self: Self,
         X: FeatureArray,
-        y: TargetArray,
-        labels: Labels | None,
-        neighbors: Neighbors | None,
+        y: Array,
+        labels: IntArray | None,
+        neighbors: IntArray | None,
     ) -> Self:
         # Check distributor parameters
         self._check_parameters(X, y, neighbors)

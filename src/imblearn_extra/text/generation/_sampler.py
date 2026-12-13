@@ -4,7 +4,7 @@
 # License: MIT
 
 import warnings
-from collections.abc import Callable, Hashable, Sequence
+from collections.abc import Hashable
 from numbers import Integral
 from typing import Any, ClassVar, Self
 
@@ -16,6 +16,7 @@ from sklearn.base import BaseEstimator, clone
 from sklearn.utils import Tags, check_consistent_length, check_random_state
 from sklearn.utils._param_validation import HasMethods, Interval
 
+from ..._types import Array, Embedder, FloatArray, ObjectArray, RandomStateLike, TargetLike
 from ...errors import CallBudgetExhaustedError
 from ...utils import check_strings, seed_unseeded
 from ._filters import BaseFilter, NoveltyFilter
@@ -102,11 +103,11 @@ class TextOverSampler(BaseOverSampler):
     def __init__(
         self: Self,
         generator: BaseEstimator,
-        embedder: Callable[[Sequence[str]], npt.ArrayLike],
+        embedder: Embedder,
         filters: list[BaseFilter] | None = None,
         sampling_strategy: dict[int, int] | str | float = 'auto',
         max_rounds: int = 10,
-        random_state: np.random.RandomState | int | None = None,
+        random_state: RandomStateLike = None,
     ) -> None:
         super().__init__(sampling_strategy=sampling_strategy)
         self.generator = generator
@@ -127,15 +128,15 @@ class TextOverSampler(BaseOverSampler):
     def _check_X_y(  # noqa: N802
         self: Self,
         X: npt.ArrayLike,
-        y: npt.ArrayLike,
-    ) -> tuple[npt.NDArray[np.object_], npt.NDArray[Any], bool]:
+        y: TargetLike,
+    ) -> tuple[ObjectArray, Array, bool]:
         """Validate the texts and the labels."""
         y, binarize_y = check_target_type(y, indicate_one_vs_all=True)
         texts = check_texts(X)
         check_consistent_length(texts, y)
         return texts, np.asarray(y), binarize_y
 
-    def _rejection(self: Self, embedding: npt.NDArray[np.floating[Any]], target_class: Hashable) -> str | None:
+    def _rejection(self: Self, embedding: FloatArray, target_class: Hashable) -> str | None:
         """Return the class name of the first filter that rejects the candidate, or `None`."""
         rejecting = (filter_ for filter_ in self.filters_[target_class] if filter_.predict(embedding[None, :])[0] == -1)
         return next((type(filter_).__name__ for filter_ in rejecting), None)
@@ -185,9 +186,9 @@ class TextOverSampler(BaseOverSampler):
 
     def _fit_resample(
         self: Self,
-        X: npt.NDArray[np.object_],
-        y: npt.NDArray[Any],
-    ) -> tuple[npt.NDArray[np.object_], npt.NDArray[Any]]:
+        X: ObjectArray,
+        y: Array,
+    ) -> tuple[ObjectArray, Array]:
         random_state = check_random_state(self.random_state)
         embeddings = embed(self.embedder, X)
         filters = [NoveltyFilter()] if self.filters is None else self.filters

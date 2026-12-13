@@ -9,14 +9,13 @@ from math import sqrt
 from numbers import Integral
 from typing import ClassVar, Self
 
-import numpy as np
 from imblearn.over_sampling import SMOTE
 from imblearn.over_sampling.base import BaseOverSampler
 from sklearn.base import clone
 from sklearn.neighbors import NearestNeighbors
 from sklearn.utils._param_validation import Interval, RealNotInt
 
-from ..._types import FeatureArray, TargetArray
+from ..._types import Array, FeatureArray, RandomStateLike
 from ._cluster import ClusterOverSampler
 from ._density import DensityDistributor
 from ._som import SOM
@@ -119,10 +118,10 @@ class SOMO(ClusterOverSampler):
         distributor_ (imblearn_extra.tabular.clover.DensityDistributor):
             A fitted `imblearn_extra.tabular.clover.DensityDistributor` instance.
 
-        labels_ (Labels):
+        labels_ (numpy.ndarray):
             Cluster labels of each sample.
 
-        neighbors_ (Neighbors):
+        neighbors_ (numpy.ndarray):
             An array that contains all neighboring pairs with each row being
             a unique neighboring pair.
 
@@ -175,7 +174,7 @@ class SOMO(ClusterOverSampler):
     def __init__(
         self: Self,
         sampling_strategy: dict[int, int] | str = 'auto',
-        random_state: np.random.RandomState | int | None = None,
+        random_state: RandomStateLike = None,
         k_neighbors: NearestNeighbors | int = 5,
         som_estimator: SOM | int | float | None = None,
         distribution_ratio: float = 0.8,
@@ -198,7 +197,7 @@ class SOMO(ClusterOverSampler):
         """Return that the sampler rejects strings, since SMOTE needs numeric data."""
         return False
 
-    def _check_estimators(self: Self, X: FeatureArray, y: TargetArray) -> Self:
+    def _check_estimators(self: Self, X: FeatureArray, y: Array) -> Self:
         """Check various estimators."""
         # Check oversampler
         self.oversampler_ = SMOTE(

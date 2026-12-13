@@ -26,14 +26,15 @@ from sklearn.utils._param_validation import HasMethods
 from sklearn.utils.validation import validate_data
 
 from ..._types import (
+    Array,
+    ClusterClass,
     FeatureArray,
-    InputData,
+    FeatureLike,
+    IntArray,
     InterDistribution,
     IntraDistribution,
-    Labels,
-    MultiLabel,
-    TargetArray,
-    Targets,
+    RandomStateLike,
+    TargetLike,
 )
 from ...utils import seed_unseeded
 from ._density import DensityDistributor
@@ -62,10 +63,10 @@ def _apportion_samples(
     intra_distribution: IntraDistribution,
     inter_distribution: InterDistribution,
     sampling_strategy: OrderedDict[int, int],
-) -> tuple[dict[MultiLabel, int], dict[tuple[MultiLabel, MultiLabel], int]]:
+) -> tuple[dict[ClusterClass, int], dict[tuple[ClusterClass, ClusterClass], int]]:
     """Split the samples of each class of the sampling strategy across clusters and cluster pairs."""
-    intra_counts: dict[MultiLabel, int] = {}
-    inter_counts: dict[tuple[MultiLabel, MultiLabel], int] = {}
+    intra_counts: dict[ClusterClass, int] = {}
+    inter_counts: dict[tuple[ClusterClass, ClusterClass], int] = {}
     for class_label, n_samples in sampling_strategy.items():
         intra_keys = [multi_label for multi_label in intra_distribution if multi_label[1] == class_label]
         inter_keys = [multi_labels for multi_labels in inter_distribution if multi_labels[0][1] == class_label]
@@ -101,7 +102,7 @@ def modify_nn(n_neighbors: NearestNeighbors | int, n_samples: int) -> NearestNei
     return n_neighbors
 
 
-def clone_modify(oversampler: BaseOverSampler, class_label: int, y_in_cluster: TargetArray) -> BaseOverSampler:
+def clone_modify(oversampler: BaseOverSampler, class_label: int, y_in_cluster: Array) -> BaseOverSampler:
     """Clone and modify attributes of oversampler for corner cases.
 
     Args:
@@ -139,10 +140,10 @@ def clone_modify(oversampler: BaseOverSampler, class_label: int, y_in_cluster: T
 
 def extract_intra_data(
     X: FeatureArray,
-    y: TargetArray,
-    cluster_labels: Labels,
-    intra_counts: dict[MultiLabel, int],
-) -> list[tuple[dict[int, int], FeatureArray, TargetArray]]:
+    y: Array,
+    cluster_labels: IntArray,
+    intra_counts: dict[ClusterClass, int],
+) -> list[tuple[dict[int, int], FeatureArray, Array]]:
     """Extract data for each filtered cluster.
 
     Args:
@@ -171,11 +172,11 @@ def extract_intra_data(
 
 def extract_inter_data(
     X: FeatureArray,
-    y: TargetArray,
-    cluster_labels: Labels,
-    inter_counts: dict[tuple[MultiLabel, MultiLabel], int],
+    y: Array,
+    cluster_labels: IntArray,
+    inter_counts: dict[tuple[ClusterClass, ClusterClass], int],
     random_state: np.random.RandomState,
-) -> list[tuple[dict[int, int], FeatureArray, TargetArray]]:
+) -> list[tuple[dict[int, int], FeatureArray, Array]]:
     """Extract data between filtered clusters.
 
     Args:
@@ -226,9 +227,9 @@ def generate_in_cluster(
     transformer: TransformerMixin,
     cluster_sampling_strategy: dict[int, int],
     X_in_cluster: FeatureArray,
-    y_in_cluster: TargetArray,
+    y_in_cluster: Array,
     random_state: int | None = None,
-) -> tuple[FeatureArray, TargetArray]:
+) -> tuple[FeatureArray, Array]:
     """Generate intra-cluster or inter-cluster new samples.
 
     Args:
@@ -387,10 +388,10 @@ class ClusterOverSampler(BaseOverSampler):
             A fitted clone of the `distributor` parameter or a fitted instance of
             the `DensityDistributor` when a distributor is not given.
 
-        labels_ (Labels):
+        labels_ (numpy.ndarray):
             Cluster labels of each sample.
 
-        neighbors_ (Neighbors):
+        neighbors_ (numpy.ndarray):
             An array that contains all neighboring pairs with each row being
             a unique neighboring pair. It is `None` when the clusterer does not
             support this attribute.
@@ -437,9 +438,9 @@ class ClusterOverSampler(BaseOverSampler):
         clusterer: ClusterMixin | None = None,
         distributor: BaseDistributor | None = None,
         raise_error: bool = True,
-        random_state: np.random.RandomState | int | None = None,
+        random_state: RandomStateLike = None,
         n_jobs: int | None = None,
-        sampling_strategy: dict[int, int] | str | float | Callable[[TargetArray], dict[int, int]] | None = None,
+        sampling_strategy: dict[int, int] | str | float | Callable[[Array], dict[int, int]] | None = None,
         transformer: TransformerMixin | None = None,
     ) -> None:
         self.oversampler = oversampler
@@ -469,14 +470,14 @@ class ClusterOverSampler(BaseOverSampler):
 
     def _check_X_y(  # noqa: N802
         self: Self,
-        X: InputData,
-        y: Targets,
+        X: FeatureLike,
+        y: TargetLike,
         accept_sparse: list[str] | None = None,
-    ) -> tuple[FeatureArray, TargetArray, bool]:
+    ) -> tuple[FeatureArray, Array, bool]:
         """Validate the data, keeping strings only when the oversampler accepts them."""
         y, binarize_y = check_target_type(y, indicate_one_vs_all=True)
         X_array: FeatureArray
-        y_array: TargetArray
+        y_array: Array
         X_array, y_array = validate_data(
             self,
             X=X,
@@ -488,7 +489,7 @@ class ClusterOverSampler(BaseOverSampler):
         return X_array, y_array, binarize_y
 
     @_fit_context(prefer_skip_nested_validation=True)
-    def fit(self: Self, X: InputData, y: Targets) -> Self:
+    def fit(self: Self, X: FeatureLike, y: TargetLike) -> Self:
         """Check inputs and statistics of the sampler.
 
         You should use `fit_resample` to generate the synthetic data.
@@ -504,16 +505,16 @@ class ClusterOverSampler(BaseOverSampler):
                 Return the instance itself.
         """
         X_array: FeatureArray
-        y_array: TargetArray
+        y_array: Array
         X_array, y_array, _ = self._check_X_y(X, y)
         self._check(X_array, y_array)
         return self
 
     def _cluster_sample(
         self: Self,
-        clusters_data: list[tuple[dict[int, int], FeatureArray, TargetArray]],
+        clusters_data: list[tuple[dict[int, int], FeatureArray, Array]],
         random_state: np.random.RandomState,
-    ) -> tuple[FeatureArray, TargetArray] | None:
+    ) -> tuple[FeatureArray, Array] | None:
         seeds = random_state.randint(np.iinfo(np.int32).max, size=len(clusters_data))
         generated_data = Parallel(n_jobs=self.n_jobs)(
             delayed(generate_in_cluster)(self.oversampler_, self._pipeline_transformer, *data, random_state=seed)
@@ -527,24 +528,24 @@ class ClusterOverSampler(BaseOverSampler):
     def _intra_sample(
         self: Self,
         X: FeatureArray,
-        y: TargetArray,
-        intra_counts: dict[MultiLabel, int],
+        y: Array,
+        intra_counts: dict[ClusterClass, int],
         random_state: np.random.RandomState,
-    ) -> tuple[FeatureArray, TargetArray] | None:
+    ) -> tuple[FeatureArray, Array] | None:
         clusters_data = extract_intra_data(X, y, self.labels_, intra_counts)
         return self._cluster_sample(clusters_data, random_state)
 
     def _inter_sample(
         self: Self,
         X: FeatureArray,
-        y: TargetArray,
-        inter_counts: dict[tuple[MultiLabel, MultiLabel], int],
+        y: Array,
+        inter_counts: dict[tuple[ClusterClass, ClusterClass], int],
         random_state: np.random.RandomState,
-    ) -> tuple[FeatureArray, TargetArray] | None:
+    ) -> tuple[FeatureArray, Array] | None:
         clusters_data = extract_inter_data(X, y, self.labels_, inter_counts, self.random_state_)
         return self._cluster_sample(clusters_data, random_state)
 
-    def _check_estimators(self: Self, X: FeatureArray, y: TargetArray) -> Self:
+    def _check_estimators(self: Self, X: FeatureArray, y: Array) -> Self:
 
         # Check transformer and oversampler
         self.transformer_: TransformerMixin | None = None if self.transformer is None else clone(self.transformer)
@@ -580,7 +581,7 @@ class ClusterOverSampler(BaseOverSampler):
             self.distributor_ = DensityDistributor() if self.distributor is None else clone(self.distributor)
         return self
 
-    def _check_sampling_strategy(self: Self, y: TargetArray) -> Self:
+    def _check_sampling_strategy(self: Self, y: Array) -> Self:
         self.sampling_strategy_ = check_sampling_strategy(
             self.oversampler_.sampling_strategy,
             y,
@@ -588,7 +589,7 @@ class ClusterOverSampler(BaseOverSampler):
         )
         return self
 
-    def _check(self: Self, X: FeatureArray, y: TargetArray) -> Self:
+    def _check(self: Self, X: FeatureArray, y: Array) -> Self:
 
         # Check random state
         self.random_state_ = check_random_state(self.random_state)
@@ -612,7 +613,7 @@ class ClusterOverSampler(BaseOverSampler):
 
         return self
 
-    def _fit(self: Self, X: FeatureArray, y: TargetArray, **fit_params: object) -> Self:
+    def _fit(self: Self, X: FeatureArray, y: Array, **fit_params: object) -> Self:
 
         # Map the data to the clustering space
         X_clustering = X if self.transformer_ is None else self.transformer_.fit_transform(X, y)
@@ -633,16 +634,16 @@ class ClusterOverSampler(BaseOverSampler):
     def _fit_resample(
         self: Self,
         X: FeatureArray,
-        y: TargetArray,
+        y: Array,
         **fit_params: object,
-    ) -> tuple[FeatureArray, TargetArray]:
+    ) -> tuple[FeatureArray, Array]:
         """Fit the clusterer and the distributor, then generate the samples inside and between clusters."""
         self._check(X, y)
         if not any(self.sampling_strategy_.values()):
             return X, y
         return self._fit(X, y, **fit_params)._generate_samples(X, y)
 
-    def _generate_samples(self: Self, X: FeatureArray, y: TargetArray) -> tuple[FeatureArray, TargetArray]:
+    def _generate_samples(self: Self, X: FeatureArray, y: Array) -> tuple[FeatureArray, Array]:
         """Generate the samples inside and between clusters, following the fitted distribution."""
 
         # Split the samples of each class across clusters and cluster pairs

@@ -7,13 +7,13 @@
 import math
 from collections.abc import Callable
 from numbers import Integral, Real
-from typing import ClassVar, Self, TypeAlias
+from typing import ClassVar, Self
 
 import numpy as np
 from imblearn.over_sampling.base import BaseOverSampler
 from imblearn.utils import Substitution, check_neighbors_object, check_target_type
 from numpy.linalg import norm
-from numpy.typing import ArrayLike, NDArray
+from numpy.typing import ArrayLike
 from scipy import sparse
 from sklearn.base import clone
 from sklearn.neighbors import NearestNeighbors
@@ -23,22 +23,23 @@ from sklearn.utils._param_validation import HasMethods, Interval, StrOptions
 from sklearn.utils.sparsefuncs import mean_variance_axis
 from sklearn.utils.validation import validate_data
 
+from ..._types import Array, FeatureArray, FeatureLike, RandomStateLike, TargetLike
+
 SELECTION_STRATEGIES = ('combined', 'majority', 'minority')
-Data: TypeAlias = NDArray | sparse.spmatrix | sparse.sparray
 
 
-def _dense(X: Data) -> NDArray:
+def _dense(X: FeatureArray) -> Array:
     """Return the data as a dense array."""
     return X if isinstance(X, np.ndarray) else X.toarray()
 
 
 def make_geometric_sample(
-    center: NDArray,
-    surface_point: NDArray,
+    center: Array,
+    surface_point: Array,
     truncation_factor: float,
     deformation_factor: float,
     random_state: np.random.RandomState,
-) -> NDArray:
+) -> Array:
     """A support function that returns an artificial point.
 
     Args:
@@ -52,7 +53,7 @@ def make_geometric_sample(
             The truncation factor of the algorithm.
 
         deformation_factor:
-            The defirmation factor of the algorithm.
+            The deformation factor of the algorithm.
 
         random_state:
             The random state of the process.
@@ -70,7 +71,7 @@ def make_geometric_sample(
     radius = norm(center - surface_point)
     normal_samples = random_state.normal(size=center.size)
     point_on_unit_sphere = normal_samples / norm(normal_samples)
-    point: NDArray = (random_state.uniform(size=1) ** (1 / center.size)) * point_on_unit_sphere
+    point: Array = (random_state.uniform(size=1) ** (1 / center.size)) * point_on_unit_sphere
 
     # Parallel unit vector
     parallel_unit_vector = (surface_point - center) / norm(surface_point - center)
@@ -93,11 +94,11 @@ def make_geometric_sample(
 
 
 def populate_categorical_features(
-    X_new: NDArray,
-    neighbors: NDArray,
+    X_new: Array,
+    neighbors: Array,
     categories_size: list[int] | None,
     random_state: np.random.RandomState,
-) -> NDArray:
+) -> Array:
     """A support function that populates categorical features."""
     if categories_size is not None:
         for start_idx, end_idx in zip(
@@ -201,10 +202,10 @@ class GeometricSMOTE(BaseOverSampler):
         n_features_in_ : int
             Number of features in the input dataset.
 
-        categorical_features_ (NDArray):
+        categorical_features_ (numpy.ndarray):
             Sorted indices of the categorical features.
 
-        continuous_features_ (NDArray):
+        continuous_features_ (numpy.ndarray):
             Sorted indices of the continuous features.
 
         categorical_encoder_ (OneHotEncoder):
@@ -262,7 +263,7 @@ class GeometricSMOTE(BaseOverSampler):
         deformation_factor: float = 0.0,
         selection_strategy: str = 'combined',
         categorical_features: ArrayLike | str | None = None,
-        random_state: np.random.RandomState | int | None = None,
+        random_state: RandomStateLike = None,
         categorical_encoder: OneHotEncoder | None = None,
     ) -> None:
         super().__init__(sampling_strategy=sampling_strategy)
@@ -280,7 +281,7 @@ class GeometricSMOTE(BaseOverSampler):
         tags.input_tags.string = self.categorical_features is not None
         return tags
 
-    def _validate_estimators(self: Self, X: NDArray) -> Self:
+    def _validate_estimators(self: Self, X: Array) -> Self:
         """Validate nearest neighbors estimators."""
 
         # Check random state
@@ -319,7 +320,7 @@ class GeometricSMOTE(BaseOverSampler):
     def _validate_categorical_features(self: Self) -> Self:
         """Resolve the categorical and continuous features to sorted column indices."""
         self.categorical_features_ = self._categorical_indices()
-        self.continuous_features_: NDArray = np.setdiff1d(np.arange(self.n_features_in_), self.categorical_features_)
+        self.continuous_features_: Array = np.setdiff1d(np.arange(self.n_features_in_), self.categorical_features_)
         if self.categorical_features_.size == self.n_features_in_:
             error_msg = (
                 'GeometricSMOTE needs some numerical features, since its geometric generation does not suit only '
@@ -328,7 +329,7 @@ class GeometricSMOTE(BaseOverSampler):
             raise ValueError(error_msg)
         return self
 
-    def _categorical_indices(self: Self) -> NDArray:
+    def _categorical_indices(self: Self) -> Array:
         """Return the sorted indices of the categorical features given as detection, mask, names, or indices."""
         if self.categorical_features is None:
             return np.flatnonzero([])
@@ -347,7 +348,7 @@ class GeometricSMOTE(BaseOverSampler):
             raise ValueError(error_msg)
         return np.sort(categorical_features)
 
-    def _detected_categorical_indices(self: Self) -> NDArray:
+    def _detected_categorical_indices(self: Self) -> Array:
         """Return the indices of the dataframe columns with the category dtype."""
         dtypes = getattr(self, '_input_dtypes', None)
         if dtypes is None:
@@ -358,7 +359,7 @@ class GeometricSMOTE(BaseOverSampler):
             raise ValueError(error_msg)
         return np.flatnonzero([getattr(dtype, 'name', None) == 'category' for dtype in dtypes])
 
-    def _named_categorical_indices(self: Self, names: NDArray) -> NDArray:
+    def _named_categorical_indices(self: Self, names: Array) -> Array:
         """Return the sorted indices of the named dataframe columns."""
         feature_names = getattr(self, 'feature_names_in_', None)
         if feature_names is None:
@@ -372,13 +373,13 @@ class GeometricSMOTE(BaseOverSampler):
 
     def _check_X_y(  # noqa: N802
         self: Self,
-        X: ArrayLike | sparse.csc_matrix | sparse.csr_matrix,
-        y: ArrayLike,
-    ) -> tuple[Data, NDArray, bool]:
+        X: FeatureLike,
+        y: TargetLike,
+    ) -> tuple[FeatureArray, Array, bool]:
         """Check input and output data."""
         y, binarize_y = check_target_type(y, indicate_one_vs_all=True)
         self._input_dtypes = getattr(X, 'dtypes', None)
-        validated_data: tuple[Data, NDArray] = validate_data(
+        validated_data: tuple[FeatureArray, Array] = validate_data(
             self,
             X,
             y,
@@ -391,12 +392,12 @@ class GeometricSMOTE(BaseOverSampler):
 
     def _make_geometric_samples(  # noqa: C901
         self: Self,
-        X_init: Data,
-        X: Data,
-        y: NDArray,
+        X_init: FeatureArray,
+        X: FeatureArray,
+        y: Array,
         pos_class_label: str | int,
         n_samples: int,
-    ) -> tuple[NDArray, NDArray, list[NDArray]]:
+    ) -> tuple[Array, Array, list[Array]]:
         """A support function that returns artificials samples."""
 
         # Return zero new samples
@@ -491,10 +492,10 @@ class GeometricSMOTE(BaseOverSampler):
 
     def _populate_categorical_features(
         self: Self,
-        X_new: NDArray,
-        y_new: NDArray,
-        all_neighbors: list[NDArray],
-    ) -> tuple[NDArray, NDArray]:
+        X_new: Array,
+        y_new: Array,
+        all_neighbors: list[Array],
+    ) -> tuple[Array, Array]:
         """A support function that populates categorical features."""
         categories_size = (
             [self.continuous_features_.size] + [cat.size for cat in self.categorical_encoder_.categories_]
@@ -510,7 +511,12 @@ class GeometricSMOTE(BaseOverSampler):
             )
         return X_new, y_new
 
-    def _encode_categorical(self: Self, X: Data, y: NDArray, class_label: str | int | None = None) -> Data:
+    def _encode_categorical(
+        self: Self,
+        X: FeatureArray,
+        y: Array,
+        class_label: str | int | None = None,
+    ) -> FeatureArray:
         """Encode categorical features, scaled by the median standard deviation of the class when one is given."""
 
         if not self.categorical_features_.size:
@@ -536,7 +542,7 @@ class GeometricSMOTE(BaseOverSampler):
             return sparse.hstack([X_continuous, X_ohe_categorical], format='csr')
         return np.hstack([X_continuous, X_ohe_categorical.toarray()])
 
-    def _decode_categorical(self: Self, X_init: Data, X_resampled: Data) -> Data:
+    def _decode_categorical(self: Self, X_init: FeatureArray, X_resampled: FeatureArray) -> FeatureArray:
         """Reverses the encoding of the categorical features."""
 
         if not self.categorical_features_.size:
@@ -555,9 +561,9 @@ class GeometricSMOTE(BaseOverSampler):
 
     def _fit_resample(
         self: Self,
-        X: Data,
-        y: NDArray,
-    ) -> tuple[Data, NDArray]:
+        X: FeatureArray,
+        y: Array,
+    ) -> tuple[FeatureArray, Array]:
         # Validation
         self._validate_categorical_features()._validate_estimators(X)
 

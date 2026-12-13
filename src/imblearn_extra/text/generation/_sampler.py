@@ -18,7 +18,7 @@ from sklearn.utils._param_validation import HasMethods, Interval
 
 from ...errors import CallBudgetExhaustedError
 from ...utils import check_strings, seed_unseeded
-from ._filters import BaseFilter, FidelityFilter, NoveltyFilter, SupportFilter
+from ._filters import BaseFilter, NoveltyFilter
 from ._texts import check_texts, embed
 
 
@@ -38,8 +38,9 @@ class TextOverSampler(BaseOverSampler):
             A callable taking a sequence of texts and returning their embeddings, one row per text.
 
         filters:
-            The filters a candidate must pass. If `None`, `FidelityFilter`, `NoveltyFilter`, and `SupportFilter` with
-            their default parameters. An empty list accepts every candidate.
+            The filters a candidate must pass. If `None`, `NoveltyFilter` with its default parameters, which rejects
+            near duplicates only. Add `FidelityFilter` or `SupportFilter` when the generator often writes off-label or
+            off-topic texts. An empty list accepts every candidate.
 
         sampling_strategy:
             Sampling information to resample the data set, as in imbalanced-learn's oversamplers.
@@ -181,7 +182,7 @@ class TextOverSampler(BaseOverSampler):
         random_state = check_random_state(self.random_state)
         embeddings = embed(self.embedder, X)
         self.generator_ = seed_unseeded(clone(self.generator), random_state).fit(X, y)
-        filters = [FidelityFilter(), NoveltyFilter(), SupportFilter()] if self.filters is None else self.filters
+        filters = [NoveltyFilter()] if self.filters is None else self.filters
         self.filters_ = [clone(filter_).fit(embeddings, y) for filter_ in filters]
         self.history_: list[dict[str, Any]] = []
         self._missing = {label: n for label, n in self.sampling_strategy_.items() if n > 0}

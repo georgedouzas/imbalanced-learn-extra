@@ -2,7 +2,7 @@
 
 This example oversamples the minority class of a small set of movie reviews with `TextOverSampler`. The texts are
 written by `PromptGenerator`, which prompts an LLM with real reviews of the class, and a candidate is kept only when the
-fidelity, novelty, and support filters accept it.
+novelty filter finds it is not a near duplicate of a review.
 """
 
 # Author: Georgios Douzas <gdouzas@icloud.com>
@@ -108,7 +108,8 @@ print('\n'.join(texts_resampled[len(TEXTS) :]))
 # %%
 # ## What the filters rejected
 #
-# Every candidate is recorded in `history_`, with the filter that rejected it.
+# Every candidate is recorded in `history_`, with the filter that rejected it. The default novelty filter rejects
+# near duplicates of the real reviews and of the reviews already accepted.
 
 history = pd.DataFrame(sampler.history_)
 print(history.groupby(['round', 'accepted', 'reason'], dropna=False).size().to_string())

@@ -158,6 +158,15 @@ def test_off_label_rejected_by_fidelity():
     assert {entry['reason'] for entry in sampler.history_} == {'fidelity'}
 
 
+def test_default_filters_keep_off_label():
+    """Test that the default filters are the novelty filter alone, so a new off-label text is kept."""
+    sampler = TextOverSampler(FixedGenerator(reviews=['great good nice']), WordCounts())
+    with pytest.warns(UserWarning, match='not met'):
+        sampler.fit_resample(TEXTS, LABELS)
+    assert [type(filter_) for filter_ in sampler.filters_] == [NoveltyFilter]
+    assert sampler.history_[0]['accepted']
+
+
 def test_empty_filters_accept_every_candidate():
     """Test that an empty filter list accepts even verbatim copies."""
     generator = FixedGenerator(reviews=['bad movie'] * N_MISSING)

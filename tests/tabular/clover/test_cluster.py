@@ -21,6 +21,7 @@ from sklearn.neighbors import NearestNeighbors
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 from sklearn.tree import DecisionTreeClassifier
 from sklearn.utils import check_random_state
+from sklearn.utils._param_validation import InvalidParameterError
 from sklearn.utils.estimator_checks import parametrize_with_checks
 
 from imblearn_extra.tabular.clover import (
@@ -542,6 +543,13 @@ def test_fit_resample_strings_rejected():
     )
     with pytest.raises(ValueError, match='could not convert string to float'):
         sampler.fit_resample(X_mixed, y_bin)
+
+
+def test_distributor_without_fit_rejected():
+    """Test that a distributor without `fit` is rejected, naming the missing method."""
+    sampler = ClusterOverSampler(SMOTE(random_state=RANDOM_STATE), clusterer=CLUSTERER, distributor=object())
+    with pytest.raises(InvalidParameterError, match='fit'):
+        sampler.fit_resample(X, y)
 
 
 def test_fit_resample_pipeline_deprecated():

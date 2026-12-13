@@ -182,30 +182,3 @@ class BaseDistributor(BaseEstimator):
         self._validate_fitting()
 
         return self
-
-    def fit_distribute(
-        self: Self,
-        X: InputData,
-        y: Targets,
-        labels: Labels | None,
-        neighbors: Neighbors | None,
-    ) -> tuple[IntraDistribution, InterDistribution]:
-        """Return the intra-label and inter-label distribution.
-
-        Args:
-            X:
-                Matrix containing the data which have to be sampled.
-            y:
-                Corresponding label for each sample in X.
-            labels:
-                Labels of each sample.
-            neighbors:
-                An array that contains all neighboring pairs. Each row is
-                a unique neighboring pair.
-
-        Returns:
-            distributions:
-                A tuple with the two distributions.
-        """
-        self.fit(X, y, labels, neighbors)
-        return self.intra_distribution_, self.inter_distribution_

@@ -19,6 +19,9 @@
 - The Geometric SMOTE algorithm as a geometrically enhanced drop-in replacement for SMOTE, that handles numerical as well as
 categorical features.
 
+- Simplicial SMOTE with `SimplicialSMOTE`, `SimplicialBorderlineSMOTE`, and `SimplicialADASYN`, which generate samples
+  inside the simplices of the minority neighborhood graph.
+
 - Text oversampling with `TextOverSampler`, which asks a generator such as `PromptGenerator` for new texts of a class
   and keeps only those that its filters accept, by default the `NoveltyFilter`.
 
@@ -27,7 +30,7 @@ categorical features.
 
 The algorithms are grouped by task, then by the type of data they oversample, and then by algorithm family. The
 classification families that work on tabular data are imported from `imblearn_extra.classification.tabular.clover` and
-`imblearn_extra.classification.tabular.smote`. The text family is imported from
+`imblearn_extra.classification.tabular.smote`, and `imblearn_extra.classification.tabular.simplicial`. The text family is imported from
 `imblearn_extra.classification.text.generation`. `RegressionOverSampler` works on any data type, so it is imported from
 `imblearn_extra.regression` directly.
 
@@ -338,6 +341,33 @@ oversampler alone. The synthetic samples themselves differ, because each cluster
 >>> np.testing.assert_equal(X_res_im[: len(X)], X_res_cl[: len(X)])
 ```
 
+## Simplicial SMOTE
+
+SMOTE places each synthetic sample on the segment between a minority sample and one of its nearest neighbors, so it only
+fills the edges of the minority neighborhood graph. Simplicial SMOTE[^8] fills its simplices instead. It connects two
+minority samples when either is among the `k_neighbors` nearest neighbors of the other, takes the cliques of that graph
+as simplices, up to dimension `max_dim`, and places each synthetic sample at a random convex combination of the
+vertices of a simplex drawn uniformly, with weights from a flat Dirichlet distribution. With `max_dim=1`, the simplices
+are edges, as in SMOTE:
+
+```python
+>>> from imblearn_extra.classification.tabular.simplicial import SimplicialSMOTE
+>>> X, y = make_classification(n_classes=3, weights=[0.10, 0.10, 0.80], random_state=0, n_informative=10)
+>>> sampler = SimplicialSMOTE(k_neighbors=5, max_dim=3, random_state=0)
+>>> X_resampled, y_resampled = sampler.fit_resample(X, y)
+>>> print(sorted(Counter(y_resampled).items()))
+[(np.int64(0), 80), (np.int64(1), 80), (np.int64(2), 80)]
+>>> max(len(simplex) for simplex in sampler.simplices_[0]) <= 4
+True
+```
+
+`SimplicialBorderlineSMOTE` draws only the simplices with a vertex in danger, a minority sample with at least half,
+but not all, of its `m_neighbors` nearest neighbors in other classes, as in Borderline-SMOTE. `SimplicialADASYN` draws
+each simplex with probability proportional to the mean ADASYN difficulty of its vertices, the share of their nearest
+neighbors in other classes. The number of simplices grows quickly with `k_neighbors` and `max_dim`, and Dirichlet
+weights over many vertices concentrate near the center of the simplex. The samplers accept numerical data only,
+dense or sparse.
+
 ## Text oversampling
 
 Interpolating feature vectors does not produce new texts. `TextOverSampler` instead takes the raw texts and asks a
@@ -519,3 +549,6 @@ wraps.
 [^7]: [R. van den Goorbergh, M. van Smeden, D. Timmerman, B. Van Calster, "The harm of class imbalance corrections for
     risk prediction models: illustration and simulation using logistic regression", Journal of the American Medical
     Informatics Association, vol. 29, no. 9, pp. 1525-1534, 2022.](https://doi.org/10.1093/jamia/ocac093)  
+[^8]: [O. Kachan, A. Savchenko, G. Gusev, "Simplicial SMOTE: Oversampling Solution to the Imbalanced Learning Problem",
+    Proceedings of the 31st ACM SIGKDD Conference on Knowledge Discovery and Data Mining,
+    2025.](https://doi.org/10.1145/3690624.3709268)  

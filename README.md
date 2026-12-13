@@ -61,6 +61,9 @@
 - The Geometric SMOTE algorithm. It is a geometrically enhanced drop-in replacement for SMOTE, that handles numerical as well as
 categorical features.
 
+- Simplicial SMOTE and its borderline and ADASYN variants, which generate samples inside the simplices of the minority
+  neighborhood graph instead of only on its edges.
+
 - Regression oversampling with `RegressionOverSampler`, which converts any oversampler into one that oversamples the rare
   values of a continuous target.
 
@@ -164,6 +167,12 @@ Publications using Geometric-SMOTE:
 - Camacho, L., Douzas, G., Bacao, F. (2022). Geometric SMOTE for regression.
   Expert Systems with Applications, 193, 116387.
   <https://doi.org/10.1016/j.eswa.2021.116387>
+
+Publication of Simplicial SMOTE:
+
+- Kachan, O., Savchenko, A., Gusev, G. (2025). Simplicial SMOTE: Oversampling Solution to the Imbalanced Learning
+  Problem. Proceedings of the 31st ACM SIGKDD Conference on Knowledge Discovery and Data Mining.
+  <https://doi.org/10.1145/3690624.3709268>
 
 ## User Support
 

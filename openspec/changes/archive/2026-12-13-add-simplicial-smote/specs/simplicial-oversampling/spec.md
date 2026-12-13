@@ -3,8 +3,9 @@
 ### Requirement: Simplex sampling of the minority neighborhood complex
 
 `SimplicialSMOTE` SHALL generate each synthetic sample of a class as a convex combination of the vertices of a simplex
-drawn uniformly with replacement from the maximal simplices, of dimension at most `max_dim`, of the clique complex of
-the symmetric `k_neighbors` graph of that class, with combination weights drawn from a flat Dirichlet distribution.
+drawn uniformly with replacement from the maximal simplices of the `max_dim`-skeleton of the clique complex of the
+symmetric `k_neighbors` graph of that class, in which two samples are adjacent when either is a nearest neighbor of the
+other, with combination weights drawn from a flat Dirichlet distribution.
 
 #### Scenario: Synthetic samples lie in the convex hull of a minority simplex
 
@@ -17,11 +18,10 @@ the symmetric `k_neighbors` graph of that class, with combination weights drawn 
 - **WHEN** `max_dim=1`
 - **THEN** every synthetic sample lies on a segment between two neighboring minority samples, as in SMOTE
 
-#### Scenario: Isolated minority samples
+#### Scenario: No isolated minority samples
 
-- **WHEN** a minority sample has no mutual neighbor
-- **THEN** it forms a zero-dimensional simplex and contributes copies of itself only if the class has no simplex of
-  higher dimension
+- **WHEN** the symmetric graph joins two samples when either is among the nearest neighbors of the other
+- **THEN** every minority sample is a vertex of a simplex of dimension at least one
 
 ### Requirement: Simplicial borderline and density-weighted variants
 

@@ -191,11 +191,12 @@ In order to distribute the samples a `labels` parameter is required, while `neig
 >>> labels = clusterer.labels_
 ```
 
-The distribution samples of the samples is provided by the `fit_distribute` method and it is described in the `intra_distribution`
-and `inter_distribution` dictionaries:
+The distributor is fitted with `fit`, and the distribution of the generated samples is stored in the
+`intra_distribution_` and `inter_distribution_` dictionaries:
 
 ```python
->>> intra_distribution, inter_distribution = distributor.fit_distribute(X, y, labels, neighbors=None)
+>>> distributor = distributor.fit(X, y, labels, neighbors=None)
+>>> intra_distribution, inter_distribution = distributor.intra_distribution_, distributor.inter_distribution_
 >>> print(distributor.filtered_clusters_)
 [(np.int32(3), np.int64(1)), (np.int32(1), np.int64(0)), (np.int32(1), np.int64(1))]
 >>> print(distributor.clusters_density_)

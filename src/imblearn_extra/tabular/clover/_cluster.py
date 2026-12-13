@@ -427,7 +427,7 @@ class ClusterOverSampler(BaseOverSampler):
         'sampling_strategy': [*BaseOverSampler._parameter_constraints['sampling_strategy'], None],
         'oversampler': [HasMethods(['fit_resample'])],
         'clusterer': [HasMethods(['fit']), None],
-        'distributor': [HasMethods(['fit_distribute']), None],
+        'distributor': [HasMethods(['fit']), None],
         'raise_error': ['boolean'],
         'n_jobs': [Integral, None],
         'transformer': [HasMethods(['fit', 'transform']), None],

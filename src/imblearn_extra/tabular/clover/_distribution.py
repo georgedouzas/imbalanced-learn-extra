@@ -14,16 +14,7 @@ from sklearn.base import BaseEstimator, _fit_context
 from sklearn.utils import Tags, check_array
 from sklearn.utils.validation import validate_data
 
-from ..._types import (
-    FeatureArray,
-    InputData,
-    InterDistribution,
-    IntraDistribution,
-    Labels,
-    Neighbors,
-    TargetArray,
-    Targets,
-)
+from ..._types import Array, FeatureArray, FeatureLike, IntArray, InterDistribution, IntraDistribution, TargetLike
 
 
 class BaseDistributor(BaseEstimator):
@@ -46,18 +37,18 @@ class BaseDistributor(BaseEstimator):
     def _intra_distribute(
         self: Self,
         X: FeatureArray,
-        y: TargetArray,
-        labels: Labels | None,
-        neighbors: Neighbors | None,
+        y: Array,
+        labels: IntArray | None,
+        neighbors: IntArray | None,
     ) -> Self:
         return self
 
     def _inter_distribute(
         self: Self,
         X: FeatureArray,
-        y: TargetArray,
-        labels: Labels | None,
-        neighbors: Neighbors | None,
+        y: Array,
+        labels: IntArray | None,
+        neighbors: IntArray | None,
     ) -> Self:
         return self
 
@@ -114,9 +105,9 @@ class BaseDistributor(BaseEstimator):
     def _fit(
         self: Self,
         X: FeatureArray,
-        y: TargetArray,
-        labels: Labels | None,
-        neighbors: Neighbors | None,
+        y: Array,
+        labels: IntArray | None,
+        neighbors: IntArray | None,
     ) -> Self:
         if labels is not None:
             self._intra_distribute(X, y, labels, neighbors)
@@ -127,10 +118,10 @@ class BaseDistributor(BaseEstimator):
     @_fit_context(prefer_skip_nested_validation=True)
     def fit(
         self: Self,
-        X: InputData,
-        y: Targets,
-        labels: Labels | None = None,
-        neighbors: Neighbors | None = None,
+        X: FeatureLike,
+        y: TargetLike,
+        labels: IntArray | None = None,
+        neighbors: IntArray | None = None,
     ) -> Self:
         """Generate the intra-label and inter-label distribution.
 
@@ -151,7 +142,7 @@ class BaseDistributor(BaseEstimator):
         """
         # Check data
         X_array: FeatureArray
-        y_array: TargetArray
+        y_array: Array
         X_array, y_array = validate_data(self, X, y, dtype=self._dtype, accept_sparse=['csr', 'csc'])
 
         # Set statistics

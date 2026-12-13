@@ -8,7 +8,6 @@ from numbers import Integral, Real
 from typing import ClassVar, Self
 
 import numpy as np
-import numpy.typing as npt
 from minisom import MiniSom
 from scipy import sparse
 from sklearn.base import BaseEstimator, ClusterMixin, _fit_context
@@ -17,6 +16,8 @@ from sklearn.preprocessing import minmax_scale
 from sklearn.utils import check_random_state
 from sklearn.utils._param_validation import Interval, StrOptions
 from sklearn.utils.validation import validate_data
+
+from ..._types import Array, FeatureLike, RandomStateLike, TargetLike
 
 
 def generate_labels_mapping(labels_coords: list[tuple[int, int]]) -> dict[tuple[int, int], int]:
@@ -122,7 +123,7 @@ class SOM(ClusterMixin, BaseEstimator):
         neighborhood_function: str = 'gaussian',
         topology: str = 'rectangular',
         activation_distance: str | Callable = 'euclidean',
-        random_state: np.random.RandomState | int | None = None,
+        random_state: RandomStateLike = None,
         sigma_decay_function: str = 'asymptotic_decay',
         init: str = 'random',
         n_iterations: int = 1000,
@@ -144,7 +145,7 @@ class SOM(ClusterMixin, BaseEstimator):
         self: Self,
         labels_coords_unique: list[tuple[int, int]],
         labels_mapping: dict[tuple[int, int], int],
-    ) -> npt.NDArray:
+    ) -> Array:
         """Generate the pairs of labels whose units are one unit apart in the map."""
         xx, yy = self.algorithm_.get_euclidean_coordinates()
         coords = np.array([(xx[unit], yy[unit]) for unit in labels_coords_unique]).reshape(-1, 2)
@@ -157,7 +158,7 @@ class SOM(ClusterMixin, BaseEstimator):
         return np.array(neighbors, dtype=int).reshape(-1, 2)
 
     @_fit_context(prefer_skip_nested_validation=True)
-    def fit(self: Self, X: npt.ArrayLike, y: npt.ArrayLike | None = None, **fit_params: object) -> Self:
+    def fit(self: Self, X: FeatureLike, y: TargetLike | None = None, **fit_params: object) -> Self:
         """Train the self-organizing map.
 
         Args:
@@ -259,10 +260,10 @@ class SOM(ClusterMixin, BaseEstimator):
 
     def fit_predict(
         self: Self,
-        X: npt.ArrayLike,
-        y: npt.ArrayLike | None = None,
+        X: FeatureLike,
+        y: TargetLike | None = None,
         **fit_params: object,
-    ) -> npt.NDArray:
+    ) -> Array:
         """Train the self-organizing map and assign cluster labels to samples.
 
         Args:

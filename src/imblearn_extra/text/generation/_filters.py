@@ -5,7 +5,7 @@
 
 from abc import ABCMeta, abstractmethod
 from numbers import Real
-from typing import Any, ClassVar, Self
+from typing import ClassVar, Self
 
 import numpy as np
 import numpy.typing as npt
@@ -17,8 +17,7 @@ from sklearn.preprocessing import normalize
 from sklearn.utils._param_validation import HasMethods, Interval
 from sklearn.utils.validation import check_is_fitted, validate_data
 
-Embeddings = npt.NDArray[np.floating[Any]]
-Predictions = npt.NDArray[np.int_]
+from ..._types import BoolArray, FloatArray, IntArray, TargetLike
 
 
 class BaseFilter(BaseEstimator, metaclass=ABCMeta):
@@ -32,15 +31,15 @@ class BaseFilter(BaseEstimator, metaclass=ABCMeta):
     _parameter_constraints: ClassVar[dict[str, list[object]]] = {}
 
     @abstractmethod
-    def _fit(self: Self, X: Embeddings, y: npt.NDArray[np.bool_]) -> Self:
+    def _fit(self: Self, X: FloatArray, y: BoolArray) -> Self:
         """Fit the filter on validated embeddings and class membership."""
 
     @abstractmethod
-    def _predict(self: Self, X: Embeddings) -> npt.NDArray[np.bool_]:
+    def _predict(self: Self, X: FloatArray) -> BoolArray:
         """Return whether each validated candidate is accepted."""
 
     @_fit_context(prefer_skip_nested_validation=True)
-    def fit(self: Self, X: npt.ArrayLike, y: npt.ArrayLike) -> Self:
+    def fit(self: Self, X: npt.ArrayLike, y: TargetLike) -> Self:
         """Fit the filter on the embeddings of the real texts.
 
         Args:
@@ -56,7 +55,7 @@ class BaseFilter(BaseEstimator, metaclass=ABCMeta):
         X_array, y_array = validate_data(self, X, y)
         return self._fit(X_array, y_array.astype(bool))
 
-    def predict(self: Self, X: npt.ArrayLike) -> Predictions:
+    def predict(self: Self, X: npt.ArrayLike) -> IntArray:
         """Return 1 for each candidate the filter accepts and -1 for each it rejects.
 
         Args:
@@ -98,7 +97,7 @@ class FidelityFilter(BaseFilter):
         self.classifier = classifier
         self.threshold = threshold
 
-    def _fit(self: Self, X: Embeddings, y: npt.NDArray[np.bool_]) -> Self:
+    def _fit(self: Self, X: FloatArray, y: BoolArray) -> Self:
         default = LogisticRegression(max_iter=1000, class_weight='balanced')
         classifier = default if self.classifier is None else self.classifier
         if np.unique(y).size < 2:  # noqa: PLR2004
@@ -106,7 +105,7 @@ class FidelityFilter(BaseFilter):
         self.classifier_ = clone(classifier).fit(X, y)
         return self
 
-    def _predict(self: Self, X: Embeddings) -> npt.NDArray[np.bool_]:
+    def _predict(self: Self, X: FloatArray) -> BoolArray:
         classes = list(self.classifier_.classes_)
         if True not in classes:
             return np.zeros(len(X), dtype=bool)
@@ -135,15 +134,15 @@ class NoveltyFilter(BaseFilter):
     def __init__(self: Self, duplicate_threshold: float = 0.95) -> None:
         self.duplicate_threshold = duplicate_threshold
 
-    def _fit(self: Self, X: Embeddings, y: npt.NDArray[np.bool_]) -> Self:
+    def _fit(self: Self, X: FloatArray, y: BoolArray) -> Self:
         self.embeddings_ = normalize(X)
         return self
 
-    def _predict(self: Self, X: Embeddings) -> npt.NDArray[np.bool_]:
+    def _predict(self: Self, X: FloatArray) -> BoolArray:
         return np.asarray((normalize(X) @ self.embeddings_.T).max(axis=1) < self.duplicate_threshold)
 
     @_fit_context(prefer_skip_nested_validation=True)
-    def partial_fit(self: Self, X: npt.ArrayLike, y: npt.ArrayLike | None = None) -> Self:
+    def partial_fit(self: Self, X: npt.ArrayLike, y: TargetLike | None = None) -> Self:
         """Add embeddings, such as those of accepted candidates, to the texts a candidate must not duplicate.
 
         Args:
@@ -190,7 +189,7 @@ class SupportFilter(BaseFilter):
     def __init__(self: Self, quantile: float = 0.95) -> None:
         self.quantile = quantile
 
-    def _fit(self: Self, X: Embeddings, y: npt.NDArray[np.bool_]) -> Self:
+    def _fit(self: Self, X: FloatArray, y: BoolArray) -> Self:
         self.class_embeddings_ = X[y]
         self.radius_ = None
         if len(self.class_embeddings_) >= 2:  # noqa: PLR2004
@@ -199,7 +198,7 @@ class SupportFilter(BaseFilter):
             self.radius_ = float(np.quantile(distances.min(axis=1), self.quantile))
         return self
 
-    def _predict(self: Self, X: Embeddings) -> npt.NDArray[np.bool_]:
+    def _predict(self: Self, X: FloatArray) -> BoolArray:
         if self.radius_ is None:
             return np.ones(len(X), dtype=bool)
         return np.asarray(pairwise_distances(X, self.class_embeddings_).min(axis=1) <= self.radius_)

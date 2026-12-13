@@ -3,18 +3,15 @@
 # Author: Georgios Douzas <gdouzas@icloud.com>
 # License: MIT
 
-from collections.abc import Callable, Sequence
-from typing import Any
+from collections.abc import Sequence
 
 import numpy as np
-import numpy.typing as npt
 
+from ..._types import Embedder, FloatArray, ObjectArray
 from ...errors import InvalidOutputError
 
-Embedder = Callable[[Sequence[str]], npt.ArrayLike]
 
-
-def check_texts(X: object) -> npt.NDArray[np.object_]:
+def check_texts(X: object) -> ObjectArray:
     """Return the texts as a one-dimensional object array, or raise when they are not a sequence of strings.
 
     Args:
@@ -37,7 +34,7 @@ def check_texts(X: object) -> npt.NDArray[np.object_]:
     raise ValueError(error_msg)
 
 
-def embed(embedder: Embedder, texts: Sequence[str] | npt.NDArray[np.object_]) -> npt.NDArray[np.floating[Any]]:
+def embed(embedder: Embedder, texts: Sequence[str] | ObjectArray) -> FloatArray:
     """Embed the texts, or raise when the embedder does not return one row per text.
 
     Args:

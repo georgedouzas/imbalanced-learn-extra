@@ -14,7 +14,7 @@ from sklearn.utils import Tags, check_random_state
 from sklearn.utils._param_validation import HasMethods, Interval
 from sklearn.utils.validation import check_is_fitted, check_memory
 
-from ..._types import LLM
+from ..._types import LLM, RandomStateLike, TargetLike
 from ...utils import ask_llm
 from ._texts import check_texts
 
@@ -103,7 +103,7 @@ class PromptGenerator(BaseEstimator):
         batch_size: int = 10,
         max_calls: int | None = None,
         memory: str | Memory | None = None,
-        random_state: np.random.RandomState | int | None = None,
+        random_state: RandomStateLike = None,
     ) -> None:
         self.llm = llm
         self.template = template
@@ -151,7 +151,7 @@ class PromptGenerator(BaseEstimator):
         return self.max_calls is not None and self.n_calls_ >= self.max_calls
 
     @_fit_context(prefer_skip_nested_validation=True)
-    def fit(self: Self, X: npt.ArrayLike, y: npt.ArrayLike) -> Self:
+    def fit(self: Self, X: npt.ArrayLike, y: TargetLike) -> Self:
         """Store the real texts and their classes.
 
         Args:

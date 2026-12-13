@@ -45,6 +45,7 @@ POSITIVE = [
     'great movie',
 ]
 NEGATIVE = ['bad movie', 'awful film', 'poor plot']
+NEUTRAL = ['fine movie', 'okay film']
 TEXTS = POSITIVE + NEGATIVE
 LABELS = [1] * len(POSITIVE) + [0] * len(NEGATIVE)
 N_MISSING = len(POSITIVE) - len(NEGATIVE)
@@ -76,21 +77,21 @@ class LLM:
 
 
 class FixedGenerator(BaseEstimator):
-    """Return the same reviews on every call and count the calls per class."""
+    """Return the same reviews on every call and count the calls."""
 
     def __init__(self, reviews=('awful story',), random_state=None):
         self.reviews = reviews
         self.random_state = random_state
 
     def fit(self, X, y):
-        """Store the number of real reviews and reset the call counts."""
+        """Store the number of real reviews and reset the call count."""
         self.n_reviews_ = len(X)
-        self.calls_ = {}
+        self.calls_ = 0
         return self
 
-    def generate(self, target_class, n_samples):
+    def sample(self, n_samples=1):
         """Return the fixed reviews, however many are asked for."""
-        self.calls_[target_class] = self.calls_.get(target_class, 0) + 1
+        self.calls_ += 1
         return list(self.reviews)
 
 
@@ -121,15 +122,16 @@ def test_custom_generator():
     sampler = TextOverSampler(generator, WordCounts(), filters=[], random_state=0)
     texts, _ = sampler.fit_resample(TEXTS, LABELS)
     assert texts[len(TEXTS) :] == generator.reviews
-    assert sampler.generator_ is not generator
-    assert sampler.generator_.n_reviews_ == len(TEXTS)
-    assert sampler.generator_.random_state is not None
+    assert list(sampler.generators_) == [0]
+    assert sampler.generators_[0] is not generator
+    assert sampler.generators_[0].n_reviews_ == len(NEGATIVE)
+    assert sampler.generators_[0].random_state is not None
 
 
-def test_generator_without_generate():
-    """Test that a generator without `generate` is rejected, naming the missing method."""
+def test_generator_without_sample():
+    """Test that a generator without `sample` is rejected, naming the missing method."""
     sampler = TextOverSampler(LogisticRegression(), WordCounts())
-    with pytest.raises(InvalidParameterError, match='generate'):
+    with pytest.raises(InvalidParameterError, match='sample'):
         sampler.fit_resample(TEXTS, LABELS)
 
 
@@ -137,17 +139,18 @@ def test_seed_texts_come_from_target_class():
     """Test that every prompt shows only texts of the class it asks for."""
     sampler = TextOverSampler(PromptGenerator(LLM(word='bad')), WordCounts(), filters=[], random_state=0)
     sampler.fit_resample(TEXTS, LABELS)
-    prompts = sampler.generator_.llm.prompts
+    prompts = sampler.generators_[0].llm.prompts
     assert prompts
     assert all('"0"' in prompt and not any(text in prompt for text in POSITIVE) for prompt in prompts)
 
 
 def test_copies_rejected_by_novelty():
-    """Test that a real text returned verbatim is rejected by the novelty filter and recorded with that reason."""
+    """Test that a real text returned verbatim is rejected and recorded with the novelty filter as the reason."""
     sampler = TextOverSampler(FixedGenerator(reviews=['bad movie']), WordCounts(), filters=[NoveltyFilter()])
     with pytest.warns(UserWarning, match='not met'):
         sampler.fit_resample(TEXTS, LABELS)
-    assert sampler.history_[0] == {'text': 'bad movie', 'class': 0, 'round': 0, 'accepted': False, 'reason': 'novelty'}
+    record = {'text': 'bad movie', 'class': 0, 'round': 0, 'accepted': False, 'reason': 'NoveltyFilter'}
+    assert sampler.history_[0] == record
 
 
 def test_off_label_rejected_by_fidelity():
@@ -155,7 +158,7 @@ def test_off_label_rejected_by_fidelity():
     sampler = TextOverSampler(FixedGenerator(reviews=['great good nice']), WordCounts(), filters=[FidelityFilter()])
     with pytest.warns(UserWarning, match='not met'):
         sampler.fit_resample(TEXTS, LABELS)
-    assert {entry['reason'] for entry in sampler.history_} == {'fidelity'}
+    assert {entry['reason'] for entry in sampler.history_} == {'FidelityFilter'}
 
 
 def test_default_filters_keep_off_label():
@@ -163,7 +166,7 @@ def test_default_filters_keep_off_label():
     sampler = TextOverSampler(FixedGenerator(reviews=['great good nice']), WordCounts())
     with pytest.warns(UserWarning, match='not met'):
         sampler.fit_resample(TEXTS, LABELS)
-    assert [type(filter_) for filter_ in sampler.filters_] == [NoveltyFilter]
+    assert [type(filter_) for filter_ in sampler.filters_[0]] == [NoveltyFilter]
     assert sampler.history_[0]['accepted']
 
 
@@ -185,7 +188,7 @@ def test_rounds_run_out():
     )
     with pytest.warns(UserWarning, match=r'3 rounds were run\. Texts obtained per class: \{0: 0\}'):
         sampler.fit_resample(TEXTS, LABELS)
-    assert sampler.generator_.calls_ == {0: 3}
+    assert sampler.generators_[0].calls_ == 3  # noqa: PLR2004
 
 
 def test_generator_returns_nothing():
@@ -212,7 +215,17 @@ def test_budget_spent():
     sampler = TextOverSampler(generator, WordCounts(), filters=[], random_state=0)
     with pytest.warns(UserWarning, match=r'the LLM call budget was spent\. Texts obtained per class: \{0: 2\}'):
         sampler.fit_resample(TEXTS, LABELS)
-    assert len(sampler.generator_.llm.prompts) == sampler.generator_.n_calls_ == 2  # noqa: PLR2004
+    assert len(sampler.generators_[0].llm.prompts) == sampler.generators_[0].n_calls_ == 2  # noqa: PLR2004
+
+
+def test_budget_per_class():
+    """Test that each class has its own LLM call budget, so a spent class does not stop the others."""
+    generator = PromptGenerator(LLM(word='bad', n_returned=1), max_calls=1)
+    sampler = TextOverSampler(generator, WordCounts(), filters=[], random_state=0)
+    labels = LABELS + [2] * len(NEUTRAL)
+    with pytest.warns(UserWarning, match=r'budget was spent\. Texts obtained per class: \{0: 1, 2: 1\}'):
+        sampler.fit_resample(TEXTS + NEUTRAL, labels)
+    assert [generator.n_calls_ for generator in sampler.generators_.values()] == [1, 1]
 
 
 def test_reproducible_with_random_state():
@@ -273,9 +286,9 @@ def test_cached_rerun(tmp_path):
     ]
     outputs = [sampler.fit_resample(TEXTS, LABELS)[0] for sampler in samplers]
     assert outputs[0] == outputs[1]
-    assert samplers[0].generator_.llm.prompts
-    assert not samplers[1].generator_.llm.prompts
-    assert samplers[1].generator_.n_calls_ == 0
+    assert samplers[0].generators_[0].llm.prompts
+    assert not samplers[1].generators_[0].llm.prompts
+    assert samplers[1].generators_[0].n_calls_ == 0
 
 
 @parametrize_with_checks(

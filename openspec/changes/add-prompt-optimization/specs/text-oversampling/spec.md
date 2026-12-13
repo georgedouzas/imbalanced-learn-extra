@@ -12,8 +12,8 @@ When `validation_size` is set, `TextOverSampler` SHALL split the real texts of e
 
 ### Requirement: Feedback to refining generators
 
-After each round, when the generator has a `refine` method, the sampler SHALL call it with a feedback report holding,
-per class, the minority recall on the validation split of the proxy classifier retrained on real and accepted texts,
+After each round, when the generator has a `refine` method, the sampler SHALL call the fitted generator of each class
+with a feedback report of that class holding the minority recall on the validation split of the proxy classifier retrained on real and accepted texts,
 the misclassified validation texts, the rejected candidates with the filter that rejected each, and the acceptance and
 diversity statistics of the round.
 

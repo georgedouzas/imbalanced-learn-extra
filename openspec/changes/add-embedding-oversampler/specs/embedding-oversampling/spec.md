@@ -12,9 +12,9 @@ the original and synthetic embeddings with their labels.
 
 ### Requirement: Decoding to text as a generator
 
-`InterpolationGenerator` SHALL embed the real texts with its `embedder` in `fit`, and SHALL generate texts for
-`TextOverSampler` by resampling those embeddings with `oversampler`, decoding each synthetic embedding of the target
-class with `decoder`, and keeping a decoded text only when the distance of its embedding to the target point is at
+`InterpolationGenerator` SHALL embed the real texts with its `embedder` in `fit`, and SHALL sample texts for
+`TextOverSampler` by resampling those embeddings with `oversampler`, decoding each synthetic embedding of the class
+with `decoder`, and keeping a decoded text only when the distance of its embedding to the target point is at
 most `max_decode_distance`.
 
 #### Scenario: Off-target decodings are dropped

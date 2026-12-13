@@ -17,12 +17,12 @@ useful to any generator with settings worth tuning, so the sampler builds it onc
 
 - `TextOverSampler` gains `validation_size`, which splits the real texts of each minority class, with `random_state`,
   into texts the generator may see and validation texts that never reach it.
-- After each round, the sampler builds a feedback report and passes it to the generator's `refine(feedback)` when the
-  generator has one. The report holds the loss, the minority recall on the validation split of the proxy classifier
+- After each round, the sampler builds a feedback report for each class and passes it to the `refine(feedback)` of the
+  class's fitted generator when the generator has one. The report holds the loss, the minority recall on the validation split of the proxy classifier
   retrained on real and accepted texts, the misclassified validation texts, the rejected candidates with the filter that
   rejected them, and acceptance and diversity statistics.
-- `PromptGenerator` gains `prompt_optimizer` and `n_iterations`. Its `refine` asks the optimizer for a better prompt per
-  class, starting from the best-scoring prompt so far, and later rounds use the best-scoring prompt.
+- `PromptGenerator` gains `prompt_optimizer` and `n_iterations`. Its `refine` asks the optimizer for a better prompt for
+  its class, starting from the best-scoring prompt so far, and later rounds use the best-scoring prompt.
 - Add the prompt optimizer interface and `TextGradPromptOptimizer`, the TextGrad adapter, behind the optional extra
   `textgrad`.
 

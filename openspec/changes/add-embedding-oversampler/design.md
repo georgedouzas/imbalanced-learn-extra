@@ -2,7 +2,7 @@
 
 imbalanced-learn oversamplers do not report the parents of a synthetic sample. Decoding with interpolation prompting
 needs them. `add-text-oversampling` adds `TextOverSampler` with a generator interface of scikit-learn estimators,
-fitted on the real texts and asked for texts with `generate(target_class, n_samples)`.
+fitted, one clone per class, on the real texts of the class and asked for texts with `sample(n_samples)`.
 
 ## Goals / Non-Goals
 
@@ -33,3 +33,6 @@ fitted on the real texts and asked for texts with `generate(target_class, n_samp
 - Recovering parents is approximate for samplers that deform the space, such as Geometric SMOTE. The decoder verifies
   the distance of the result, so a bad recovery costs a rejected sample, not a wrong one.
 - Decoding quality is research-grade, so the documentation marks `InterpolationGenerator` as experimental.
+- Open: `TextOverSampler` fits each generator on the texts of one class, while an imbalanced-learn `oversampler`
+  needs at least two classes, and some, such as Borderline SMOTE, use the other classes to place samples. To resolve
+  before implementation.

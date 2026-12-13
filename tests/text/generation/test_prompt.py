@@ -7,8 +7,10 @@ from sklearn.utils.estimator_checks import parametrize_with_checks
 from imblearn_extra import CallBudgetExhaustedError
 from imblearn_extra.text.generation import DEFAULT_TEMPLATE, PromptGenerator
 
-TEXTS = ['good movie', 'great film', 'nice plot', 'bad movie', 'awful film']
-LABELS = [1, 1, 1, 0, 0]
+POSITIVE = ['good movie', 'great film', 'nice plot']
+NEGATIVE = ['bad movie', 'awful film']
+POSITIVE_LABELS = [1] * len(POSITIVE)
+NEGATIVE_LABELS = [0] * len(NEGATIVE)
 TEMPLATE = 'Class {label}, {n_samples} texts like:\n{examples}'
 
 
@@ -33,7 +35,7 @@ class LLM:
 def test_default_template():
     """Test that the default prompt names the class, the number of texts, and the seed examples."""
     llm = LLM()
-    PromptGenerator(llm, n_seed_examples=2, random_state=0).fit(TEXTS, LABELS).generate(0, 3)
+    PromptGenerator(llm, n_seed_examples=2, random_state=0).fit(NEGATIVE, NEGATIVE_LABELS).sample(3)
     assert llm.prompts[0].startswith(DEFAULT_TEMPLATE.split('{n_samples}')[0] + '3')
     assert {'- bad movie', '- awful film'} <= set(llm.prompts[0].splitlines())
 
@@ -41,43 +43,52 @@ def test_default_template():
 def test_custom_template():
     """Test that a custom template is filled with the class, the number of texts, and the examples."""
     llm = LLM()
-    PromptGenerator(llm, template=TEMPLATE, n_seed_examples=1, random_state=0).fit(TEXTS, LABELS).generate(0, 2)
+    PromptGenerator(llm, template=TEMPLATE, n_seed_examples=1, random_state=0).fit(NEGATIVE, NEGATIVE_LABELS).sample(2)
     assert llm.prompts[0].startswith('Class 0, 2 texts like:\n- ')
 
 
 def test_seed_examples_bounded_by_class_size():
     """Test that a class smaller than `n_seed_examples` shows all its texts."""
     llm = LLM()
-    PromptGenerator(llm, n_seed_examples=10, random_state=0).fit(TEXTS, LABELS).generate(0, 1)
-    assert sum(line.startswith('- ') for line in llm.prompts[0].splitlines()) == LABELS.count(0)
+    PromptGenerator(llm, n_seed_examples=10, random_state=0).fit(NEGATIVE, NEGATIVE_LABELS).sample()
+    assert sum(line.startswith('- ') for line in llm.prompts[0].splitlines()) == len(NEGATIVE)
+
+
+def test_several_classes_named():
+    """Test that a generator fitted on texts of several classes names them all and draws examples from all."""
+    llm = LLM()
+    generator = PromptGenerator(llm, template=TEMPLATE, n_seed_examples=10, random_state=0)
+    generator.fit(POSITIVE + NEGATIVE, POSITIVE_LABELS + NEGATIVE_LABELS).sample()
+    assert llm.prompts[0].startswith('Class 0, 1, 1 texts like:\n- ')
+    assert sum(line.startswith('- ') for line in llm.prompts[0].splitlines()) == len(POSITIVE + NEGATIVE)
 
 
 def test_batches():
     """Test that texts are asked for in batches of at most `batch_size`."""
     llm = LLM()
-    generator = PromptGenerator(llm, batch_size=2, random_state=0).fit(TEXTS, LABELS)
-    assert len(generator.generate(1, 5)) == 5  # noqa: PLR2004
+    generator = PromptGenerator(llm, batch_size=2, random_state=0).fit(POSITIVE, POSITIVE_LABELS)
+    assert len(generator.sample(5)) == 5  # noqa: PLR2004
     assert generator.n_calls_ == 3  # noqa: PLR2004
 
 
 def test_stops_when_llm_returns_nothing():
     """Test that generation stops instead of looping when the LLM returns no text."""
-    generator = PromptGenerator(LLM(n_returned=0), random_state=0).fit(TEXTS, LABELS)
-    assert generator.generate(1, 3) == []
+    generator = PromptGenerator(LLM(n_returned=0), random_state=0).fit(POSITIVE, POSITIVE_LABELS)
+    assert generator.sample(3) == []
 
 
 def test_budget_returns_written_texts_first():
     """Test that texts written before the budget runs out are returned, and the next call raises."""
-    generator = PromptGenerator(LLM(n_returned=1), max_calls=2, random_state=0).fit(TEXTS, LABELS)
-    assert len(generator.generate(1, 5)) == 2  # noqa: PLR2004
+    generator = PromptGenerator(LLM(n_returned=1), max_calls=2, random_state=0).fit(POSITIVE, POSITIVE_LABELS)
+    assert len(generator.sample(5)) == 2  # noqa: PLR2004
     with pytest.raises(CallBudgetExhaustedError):
-        generator.generate(1, 1)
+        generator.sample(1)
 
 
-def test_generate_before_fit():
-    """Test that generating before fitting raises."""
+def test_sample_before_fit():
+    """Test that sampling before fitting raises."""
     with pytest.raises(NotFittedError):
-        PromptGenerator(LLM()).generate(1, 1)
+        PromptGenerator(LLM()).sample()
 
 
 @parametrize_with_checks([PromptGenerator(LLM(), random_state=0)])

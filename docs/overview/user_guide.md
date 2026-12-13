@@ -282,10 +282,11 @@ before the vectorizer.
 
 ### Generators
 
-A generator is a scikit-learn estimator with `fit(X, y)` on the real texts and `generate(target_class, n_samples)`
-returning a list of strings. The sampler clones it, seeds it with its own `random_state` when the generator has none,
-and fits it. `PromptGenerator` prompts an LLM with `n_seed_examples` real texts of the class, drawn at random, and asks
-for at most `batch_size` new texts per call. The LLM is any callable that takes a prompt and a number of texts and
+A generator is a scikit-learn estimator with `fit(X, y)` on the real texts of a class and `sample(n_samples)`
+returning a list of new texts, like the `sample` method of scikit-learn's generative models. For each class to
+oversample, the sampler clones it, seeds it with its own `random_state` when the generator has none, and fits it on the
+texts of the class; the fitted clones are in `generators_`. `PromptGenerator` prompts an LLM with the class and
+`n_seed_examples` of its real texts, drawn at random, and asks for at most `batch_size` new texts per call. The LLM is any callable that takes a prompt and a number of texts and
 returns a list of strings, so the package depends on no provider and never holds credentials:
 
 ```python
@@ -308,20 +309,23 @@ The `template` parameter replaces the default prompt. It is formatted with `labe
 
 ### Filters
 
-The `embedder` maps texts to one row of features each, and the filters judge each candidate on its embedding. A
-candidate is kept only when every filter accepts it:
+The `embedder` maps texts to one row of features each, and the filters judge each candidate on its embedding. Like a
+scikit-learn outlier detector, a filter is fitted with `fit(X, y)` and its `predict(X)` returns 1 for a candidate it
+accepts and -1 for one it rejects. For each class to oversample, the sampler fits clones of the filters on the
+embeddings of all real texts and a `y` that is true for the texts of the class; the fitted clones are in `filters_`. A
+candidate is kept only when every filter accepts it, and is then passed to `partial_fit` of the filters that have it:
 
 - `FidelityFilter` rejects a candidate that a proxy classifier, fitted on the real embeddings, does not assign to the
   target class with probability at least `threshold`. The default classifier is a logistic regression with balanced
   class weights, so the imbalance does not bias it against the minority class.
-- `NoveltyFilter` rejects a candidate whose cosine similarity to a real text or an already accepted one exceeds
-  `duplicate_threshold`.
+- `NoveltyFilter` rejects a candidate whose cosine similarity to a real text or an already accepted one, added with
+  `partial_fit`, reaches `duplicate_threshold`.
 - `SupportFilter` rejects a candidate farther from the real texts of the class than the `quantile` of the distances
   between them.
 
 `filters=None` uses `NoveltyFilter` alone, and `filters=[]` accepts every candidate, which measures what the filters
 add. A new filter extends `BaseFilter`. Every candidate is recorded in `history_` with its class, round, whether it was
-accepted, and the filter that rejected it.
+accepted, and the class name of the filter that rejected it.
 
 `FidelityFilter` and `SupportFilter` are not in the default because they judge a candidate against the few real texts
 of a minority class: the proxy classifier accepts only candidates it already assigns to the class, and the support
@@ -339,8 +343,9 @@ embedder that places unseen texts by meaning, such as a sentence-embedding model
 
 ### Cost, reproducibility, and privacy
 
-Each round costs one LLM call per batch. `max_calls` caps the calls of a `PromptGenerator`, and the sampler warns with
-the texts obtained per class when the budget or `max_rounds` stops it before the sampling strategy is met. `memory`
+Each round costs one LLM call per batch. `max_calls` caps the calls of a fitted `PromptGenerator`, so each class has
+its own budget, and a class that spends it gets no more rounds. The sampler warns with the texts obtained per class
+when the budget or `max_rounds` stops it before the sampling strategy is met. `memory`
 caches the responses with joblib, as in scikit-learn, so a rerun with the same data and `random_state` makes no call
 and returns the same texts; cached responses do not count against `max_calls`.
 

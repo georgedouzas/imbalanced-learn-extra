@@ -4,13 +4,13 @@
 # License: MIT
 
 from abc import ABCMeta, abstractmethod
-from collections.abc import Hashable
 from numbers import Real
 from typing import Any, ClassVar, Self
 
 import numpy as np
 import numpy.typing as npt
 from sklearn.base import BaseEstimator, _fit_context, clone
+from sklearn.dummy import DummyClassifier
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import pairwise_distances
 from sklearn.preprocessing import normalize
@@ -18,72 +18,71 @@ from sklearn.utils._param_validation import HasMethods, Interval
 from sklearn.utils.validation import check_is_fitted, validate_data
 
 Embeddings = npt.NDArray[np.floating[Any]]
+Predictions = npt.NDArray[np.int_]
 
 
 class BaseFilter(BaseEstimator, metaclass=ABCMeta):
     """The base class of the filters of `TextOverSampler`.
 
-    A filter is fitted on the embeddings and labels of the real texts, and then tells, for each candidate, whether it
-    rejects it and why. Subclass it to write a custom filter.
+    A filter is fitted on the embeddings of the real texts and a target that is true for the texts of the class it
+    judges candidates for. Like a scikit-learn outlier detector, its `predict` returns 1 for a candidate it accepts and
+    -1 for one it rejects. Subclass it to write a custom filter.
     """
 
     _parameter_constraints: ClassVar[dict[str, list[object]]] = {}
 
     @abstractmethod
-    def _fit(self: Self, X: Embeddings, y: npt.NDArray[Any]) -> Self:
-        """Fit the filter on validated embeddings and labels."""
+    def _fit(self: Self, X: Embeddings, y: npt.NDArray[np.bool_]) -> Self:
+        """Fit the filter on validated embeddings and class membership."""
 
     @abstractmethod
-    def reject(
-        self: Self,
-        embedding: Embeddings,
-        target_class: Hashable,
-        accepted: Embeddings,
-    ) -> str | None:
-        """Return the reason a candidate is rejected, or `None` when it is accepted.
-
-        Args:
-            embedding:
-                The embedding of the candidate, as an array of shape `(1, n_features)`.
-
-            target_class:
-                The class the candidate was written for.
-
-            accepted:
-                The embeddings of the candidates of the class accepted so far.
-
-        Returns:
-            The reason of the rejection, or `None`.
-        """
+    def _predict(self: Self, X: Embeddings) -> npt.NDArray[np.bool_]:
+        """Return whether each validated candidate is accepted."""
 
     @_fit_context(prefer_skip_nested_validation=True)
     def fit(self: Self, X: npt.ArrayLike, y: npt.ArrayLike) -> Self:
-        """Fit the filter on the embeddings and labels of the real texts.
+        """Fit the filter on the embeddings of the real texts.
 
         Args:
             X:
                 The embeddings of the real texts.
 
             y:
-                The class label of each real text.
+                Whether each real text is of the class the filter judges candidates for.
 
         Returns:
             The fitted filter.
         """
         X_array, y_array = validate_data(self, X, y)
-        return self._fit(X_array, y_array)
+        return self._fit(X_array, y_array.astype(bool))
+
+    def predict(self: Self, X: npt.ArrayLike) -> Predictions:
+        """Return 1 for each candidate the filter accepts and -1 for each it rejects.
+
+        Args:
+            X:
+                The embeddings of the candidates.
+
+        Returns:
+            The prediction of each candidate.
+        """
+        check_is_fitted(self)
+        X_array = validate_data(self, X, reset=False)
+        return np.where(self._predict(X_array), 1, -1)
 
 
 class FidelityFilter(BaseFilter):
-    """Reject a candidate that a proxy classifier does not assign to its target class.
+    """Reject a candidate that a proxy classifier does not assign to the class.
 
     Args:
         classifier:
-            The proxy classifier, fitted on the embeddings of the real texts. If `None`, a logistic regression with
-            balanced class weights, so the imbalance of the real texts does not bias it against the minority class.
+            The proxy classifier, fitted on the embeddings of the real texts to tell the class from the other classes.
+            If `None`, a logistic regression with balanced class weights, so the imbalance of the real texts does not
+            bias it against the minority class. When the real texts are all of the class or all of other classes, a
+            `DummyClassifier` takes its place, so every candidate is accepted or rejected.
 
         threshold:
-            The lowest probability of the target class a candidate must get to be accepted.
+            The lowest probability of the class a candidate must get to be accepted.
 
     Attributes:
         classifier_ (sklearn.base.ClassifierMixin):
@@ -99,41 +98,26 @@ class FidelityFilter(BaseFilter):
         self.classifier = classifier
         self.threshold = threshold
 
-    def _fit(self: Self, X: Embeddings, y: npt.NDArray[Any]) -> Self:
+    def _fit(self: Self, X: Embeddings, y: npt.NDArray[np.bool_]) -> Self:
         default = LogisticRegression(max_iter=1000, class_weight='balanced')
         classifier = default if self.classifier is None else self.classifier
+        if np.unique(y).size < 2:  # noqa: PLR2004
+            classifier = DummyClassifier()
         self.classifier_ = clone(classifier).fit(X, y)
         return self
 
-    def reject(
-        self: Self,
-        embedding: Embeddings,
-        target_class: Hashable,
-        accepted: Embeddings,
-    ) -> str | None:
-        """Return `'fidelity'` when the target class gets a probability below the threshold.
-
-        Args:
-            embedding:
-                The embedding of the candidate, as an array of shape `(1, n_features)`.
-
-            target_class:
-                The class the candidate was written for.
-
-            accepted:
-                The embeddings of the candidates of the class accepted so far, unused here.
-
-        Returns:
-            `'fidelity'` or `None`.
-        """
-        check_is_fitted(self)
+    def _predict(self: Self, X: Embeddings) -> npt.NDArray[np.bool_]:
         classes = list(self.classifier_.classes_)
-        probability = self.classifier_.predict_proba(embedding)[0, classes.index(target_class)]
-        return 'fidelity' if probability < self.threshold else None
+        if True not in classes:
+            return np.zeros(len(X), dtype=bool)
+        probabilities = self.classifier_.predict_proba(X)[:, classes.index(True)]
+        return np.asarray(probabilities >= self.threshold)
 
 
 class NoveltyFilter(BaseFilter):
     """Reject a candidate that is a near duplicate of a real text or of an accepted candidate.
+
+    The accepted candidates are added with `partial_fit`, which `TextOverSampler` calls after accepting a candidate.
 
     Args:
         duplicate_threshold:
@@ -141,7 +125,7 @@ class NoveltyFilter(BaseFilter):
 
     Attributes:
         embeddings_ (numpy.ndarray):
-            The normalized embeddings of the real texts.
+            The normalized embeddings of the real texts and of the accepted candidates.
     """
 
     _parameter_constraints: ClassVar[dict[str, list[object]]] = {
@@ -151,54 +135,52 @@ class NoveltyFilter(BaseFilter):
     def __init__(self: Self, duplicate_threshold: float = 0.95) -> None:
         self.duplicate_threshold = duplicate_threshold
 
-    def _fit(self: Self, X: Embeddings, y: npt.NDArray[Any]) -> Self:
+    def _fit(self: Self, X: Embeddings, y: npt.NDArray[np.bool_]) -> Self:
         self.embeddings_ = normalize(X)
         return self
 
-    def reject(
-        self: Self,
-        embedding: Embeddings,
-        target_class: Hashable,
-        accepted: Embeddings,
-    ) -> str | None:
-        """Return `'novelty'` when the candidate is too similar to a real or an accepted text.
+    def _predict(self: Self, X: Embeddings) -> npt.NDArray[np.bool_]:
+        return np.asarray((normalize(X) @ self.embeddings_.T).max(axis=1) < self.duplicate_threshold)
+
+    @_fit_context(prefer_skip_nested_validation=True)
+    def partial_fit(self: Self, X: npt.ArrayLike, y: npt.ArrayLike | None = None) -> Self:
+        """Add embeddings, such as those of accepted candidates, to the texts a candidate must not duplicate.
 
         Args:
-            embedding:
-                The embedding of the candidate, as an array of shape `(1, n_features)`.
+            X:
+                The embeddings to add.
 
-            target_class:
-                The class the candidate was written for, unused here.
-
-            accepted:
-                The embeddings of the candidates of the class accepted so far.
+            y:
+                Ignored.
 
         Returns:
-            `'novelty'` or `None`.
+            The filter.
         """
-        check_is_fitted(self)
-        references = np.vstack([self.embeddings_, normalize(accepted)]) if len(accepted) else self.embeddings_
-        similarity = (references @ normalize(embedding).T).max()
-        return 'novelty' if similarity >= self.duplicate_threshold else None
+        if not hasattr(self, 'embeddings_'):
+            self.embeddings_ = normalize(validate_data(self, X))
+            return self
+        X_array = validate_data(self, X, reset=False)
+        self.embeddings_ = np.vstack([self.embeddings_, normalize(X_array)])
+        return self
 
 
 class SupportFilter(BaseFilter):
-    """Reject a candidate that lies farther from its class than the real texts of the class lie from each other.
+    """Reject a candidate that lies farther from the class than the real texts of the class lie from each other.
 
-    The support radius of a class is the `quantile` of the distances from each real text of the class to its nearest
-    other real text of the class. A candidate is accepted when its distance to the nearest real text of its class is
-    within that radius. A class with a single real text has no radius, so its candidates are accepted.
+    The support radius is the `quantile` of the distances from each real text of the class to its nearest other real
+    text of the class. A candidate is accepted when its distance to the nearest real text of the class is within that
+    radius. A class with a single real text has no radius, so its candidates are accepted.
 
     Args:
         quantile:
             The quantile of the within-class nearest-neighbor distances used as the support radius.
 
     Attributes:
-        radii_ (dict):
-            The support radius of each class with at least two real texts.
+        radius_ (float or None):
+            The support radius, or `None` when the class has a single real text.
 
-        class_embeddings_ (dict):
-            The embeddings of the real texts of each class.
+        class_embeddings_ (numpy.ndarray):
+            The embeddings of the real texts of the class.
     """
 
     _parameter_constraints: ClassVar[dict[str, list[object]]] = {
@@ -208,40 +190,16 @@ class SupportFilter(BaseFilter):
     def __init__(self: Self, quantile: float = 0.95) -> None:
         self.quantile = quantile
 
-    def _fit(self: Self, X: Embeddings, y: npt.NDArray[Any]) -> Self:
-        self.class_embeddings_ = {label: X[y == label] for label in np.unique(y)}
-        self.radii_ = {}
-        for label, embeddings in self.class_embeddings_.items():
-            if len(embeddings) < 2:  # noqa: PLR2004
-                continue
-            distances = pairwise_distances(embeddings)
+    def _fit(self: Self, X: Embeddings, y: npt.NDArray[np.bool_]) -> Self:
+        self.class_embeddings_ = X[y]
+        self.radius_ = None
+        if len(self.class_embeddings_) >= 2:  # noqa: PLR2004
+            distances = pairwise_distances(self.class_embeddings_)
             np.fill_diagonal(distances, np.inf)
-            self.radii_[label] = float(np.quantile(distances.min(axis=1), self.quantile))
+            self.radius_ = float(np.quantile(distances.min(axis=1), self.quantile))
         return self
 
-    def reject(
-        self: Self,
-        embedding: Embeddings,
-        target_class: Hashable,
-        accepted: Embeddings,
-    ) -> str | None:
-        """Return `'support'` when the candidate lies outside the support radius of its class.
-
-        Args:
-            embedding:
-                The embedding of the candidate, as an array of shape `(1, n_features)`.
-
-            target_class:
-                The class the candidate was written for.
-
-            accepted:
-                The embeddings of the candidates of the class accepted so far, unused here.
-
-        Returns:
-            `'support'` or `None`.
-        """
-        check_is_fitted(self)
-        if target_class not in self.radii_:
-            return None
-        distance = pairwise_distances(embedding, self.class_embeddings_[target_class]).min()
-        return 'support' if distance > self.radii_[target_class] else None
+    def _predict(self: Self, X: Embeddings) -> npt.NDArray[np.bool_]:
+        if self.radius_ is None:
+            return np.ones(len(X), dtype=bool)
+        return np.asarray(pairwise_distances(X, self.class_embeddings_).min(axis=1) <= self.radius_)

@@ -37,7 +37,7 @@ adds only what optimization needs on top of the shared loop.
 ## Risks / Trade-offs
 
 - The proxy loss can be gamed, giving texts that please the proxy but are not useful. Keeping the best prompt on the
-  validation split and the novelty and support filters limit it.
+  validation split and the novelty filter limit it.
 - Holding out validation texts leaves fewer seed texts for classes that are already small. The documentation gives a
   minimum class size below which `validation_size` should stay unset.
-- Each optimization step costs LLM calls of its own. They count against the same `max_calls` budget.
+- Each optimization step costs LLM calls of its own. They count against the `max_calls` budget of the class's generator.

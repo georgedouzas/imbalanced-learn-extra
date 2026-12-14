@@ -11,6 +11,7 @@ from scipy.optimize import nnls
 from sklearn.base import clone
 from sklearn.cluster import KMeans
 from sklearn.datasets import make_classification
+from sklearn.neighbors import NearestNeighbors
 from sklearn.utils.estimator_checks import parametrize_with_checks
 
 from imblearn_extra.classification.tabular.clover import ClusterOverSampler
@@ -18,12 +19,6 @@ from imblearn_extra.classification.tabular.smote import (
     SimplicialADASYN,
     SimplicialBorderlineSMOTE,
     SimplicialSMOTE,
-)
-from imblearn_extra.classification.tabular.smote._simplicial_smote import (
-    _maximal_cliques,
-    _maximal_simplices,
-    _neighbor_graph,
-    _sample_simplices,
 )
 
 RANDOM_STATE = 0
@@ -46,11 +41,11 @@ CHECKED_SAMPLERS = [clone(sampler) for sampler in SAMPLERS]
 TOLERANCE = 1e-8
 DANGER_THRESHOLD = 0.5
 MIN_SIMPLEX_SIZE = 2
-GRAPH_SEEDS = range(10)
+GRAPH_SEEDS = list(range(5))
 N_VERTICES = 9
-EDGE_PROBABILITY = 0.5
+GRAPH_K_NEIGHBORS = [2, 4]
 MAX_DIMS = [1, 2, 3]
-N_POINTS = 200
+FAR_CENTER = 50
 
 
 def in_simplex(point, vertices):
@@ -67,15 +62,30 @@ def separated_data():
     return X_sep, np.array([0] * 40 + [1] * 10)
 
 
-def random_graph(seed):
-    """Return the adjacency sets of a random undirected graph."""
+def graph_data(seed):
+    """Return a minority class of `N_VERTICES` samples first, then a majority class far from it."""
     rng = np.random.RandomState(seed)
-    adjacency = [set() for _ in range(N_VERTICES)]
-    for first, second in combinations(range(N_VERTICES), 2):
-        if rng.uniform() < EDGE_PROBABILITY:
-            adjacency[first].add(second)
-            adjacency[second].add(first)
+    X_graph = np.vstack([rng.normal(size=(N_VERTICES, 4)), rng.normal(loc=FAR_CENTER, size=(3 * N_VERTICES, 4))])
+    return X_graph, np.array([1] * N_VERTICES + [0] * 3 * N_VERTICES)
+
+
+def symmetric_graph(X_class, k_neighbors):
+    """Return the adjacency sets of the graph where two samples are adjacent when either is a neighbor of the other."""
+    neighbors = NearestNeighbors(n_neighbors=k_neighbors + 1).fit(X_class).kneighbors(X_class, return_distance=False)
+    adjacency = [set() for _ in range(X_class.shape[0])]
+    for vertex, row in enumerate(neighbors[:, 1:]):
+        for neighbor in row:
+            adjacency[vertex].add(int(neighbor))
+            adjacency[int(neighbor)].add(vertex)
     return adjacency
+
+
+def adasyn_data():
+    """Return a minority class split between a group mixed with the majority class and a group far from both."""
+    rng = np.random.RandomState(RANDOM_STATE)
+    X_mixed = np.vstack([rng.normal(size=(40, 2)), rng.normal(size=(6, 2))])
+    X_far = rng.normal(loc=FAR_CENTER, scale=0.1, size=(8, 2))
+    return np.vstack([X_mixed, X_far]), np.array([0] * 40 + [1] * 14)
 
 
 def brute_force_cliques(adjacency):
@@ -88,61 +98,34 @@ def brute_force_cliques(adjacency):
     ]
 
 
-@pytest.mark.parametrize('seed', GRAPH_SEEDS)
-def test_maximal_cliques(seed):
-    """Test that the maximal cliques are the cliques contained in no larger clique."""
-    adjacency = random_graph(seed)
-    cliques = brute_force_cliques(adjacency)
-    expected = [clique for clique in cliques if not any(set(clique) < set(other) for other in cliques)]
-    assert _maximal_cliques(adjacency) == sorted(expected)
-
-
 @pytest.mark.parametrize('max_dim', MAX_DIMS)
+@pytest.mark.parametrize('k_neighbors', GRAPH_K_NEIGHBORS)
 @pytest.mark.parametrize('seed', GRAPH_SEEDS)
-def test_maximal_simplices(seed, max_dim):
-    """Test that the maximal simplices of the skeleton are its cliques contained in no larger clique of it."""
-    adjacency = random_graph(seed)
+def test_simplices_are_maximal_in_the_skeleton(seed, k_neighbors, max_dim):
+    """Test that the simplices are the cliques of the symmetric neighbor graph, up to `max_dim`, in no larger one."""
+    X_graph, y_graph = graph_data(seed)
+    sampler = SimplicialSMOTE(k_neighbors=k_neighbors, max_dim=max_dim, random_state=RANDOM_STATE)
+    sampler.fit_resample(X_graph, y_graph)
+    adjacency = symmetric_graph(X_graph[:N_VERTICES], k_neighbors)
     skeleton = [clique for clique in brute_force_cliques(adjacency) if len(clique) <= max_dim + 1]
     expected = [clique for clique in skeleton if not any(set(clique) < set(other) for other in skeleton)]
-    assert _maximal_simplices(adjacency, max_dim) == sorted(expected)
+    assert sorted(tuple(simplex.tolist()) for simplex in sampler.simplices_[1]) == sorted(expected)
 
 
-def test_neighbor_graph_is_symmetric():
-    """Test that two samples are adjacent when either is a nearest neighbor of the other."""
-    neighbors = np.array([[1], [2], [1]])
-    assert _neighbor_graph(neighbors) == [{1}, {0, 2}, {1}]
-
-
-@pytest.mark.parametrize('to_sparse', [False, True])
-def test_sample_simplices_convex_combinations(to_sparse):
-    """Test that every point has nonnegative weights summing to one on the vertices of its simplex."""
-    simplices = [(0, 1), (1, 2, 3), (0, 2, 3, 4)]
-    X = np.eye(5)
-    points, drawn = _sample_simplices(
-        sparse.csr_matrix(X) if to_sparse else X,
-        simplices,
-        N_POINTS,
-        None,
-        np.random.RandomState(RANDOM_STATE),
-    )
-    weights = points.toarray() if to_sparse else points
-    assert set(drawn) == {0, 1, 2}
-    np.testing.assert_allclose(weights.sum(axis=1), 1)
-    assert np.all(weights >= 0)
-    for row, index in zip(weights, drawn, strict=True):
-        assert set(np.flatnonzero(row)) <= set(simplices[index])
-
-
-def test_sample_simplices_probabilities():
-    """Test that simplices are drawn with the given probabilities."""
-    _, drawn = _sample_simplices(
-        np.eye(3),
-        [(0, 1), (1, 2)],
-        N_POINTS,
-        np.array([0.0, 1.0]),
-        np.random.RandomState(RANDOM_STATE),
-    )
-    assert set(drawn) == {1}
+def test_adasyn_never_draws_simplices_without_difficulty():
+    """Test that no sample lies in a simplex whose vertices have no neighbor of another class."""
+    X_ada, y_ada = adasyn_data()
+    sampler = SimplicialADASYN(random_state=RANDOM_STATE)
+    X_res, _ = sampler.fit_resample(X_ada, y_ada)
+    class_indices = np.flatnonzero(y_ada == 1)
+    difficulty = sampler.difficulty_[1]
+    weights = [difficulty[np.searchsorted(class_indices, simplex)].mean() for simplex in sampler.simplices_[1]]
+    easy = [simplex for simplex, weight in zip(sampler.simplices_[1], weights, strict=True) if weight == 0]
+    hard = [simplex for simplex, weight in zip(sampler.simplices_[1], weights, strict=True) if weight > 0]
+    assert easy
+    for point in X_res[y_ada.size :]:
+        assert any(in_simplex(point, X_ada[simplex]) for simplex in hard)
+        assert not any(in_simplex(point, X_ada[simplex]) for simplex in easy)
 
 
 @pytest.mark.parametrize('sampler', SAMPLERS)

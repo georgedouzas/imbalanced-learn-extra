@@ -13,9 +13,11 @@ class SequenceOptimizer:
 
     def __init__(self, prompts):
         self.prompts = list(prompts)
+        self.rewritten = []
 
     def step(self, prompt, feedback):
-        """Return the next prompt."""
+        """Record the prompt it rewrites and return the next prompt."""
+        self.rewritten.append(prompt)
         return self.prompts.pop(0)
 
 
@@ -60,6 +62,7 @@ def test_mixin_keeps_best_and_discards_malformed():
     assert refiner.history_[2]['score'] is None
     assert refiner.prompt_ == 'better {examples}'
     assert optimizer.prompts == ['unused {examples}']
+    assert optimizer.rewritten == ['{examples}', 'better {examples}']
 
 
 def test_mixin_without_optimizer():

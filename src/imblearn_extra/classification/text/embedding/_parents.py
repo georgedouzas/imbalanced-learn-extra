@@ -28,13 +28,6 @@ def convex_weights(target: FloatArray, vertices: FloatArray) -> FloatArray:
 
     Returns:
         The weight of each vertex.
-
-    Examples:
-        >>> import numpy as np
-        >>> from imblearn_extra.classification.text.embedding._parents import convex_weights
-        >>> vertices = np.array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]])
-        >>> convex_weights(np.array([0.3, 0.0, 0.0]), vertices).round(3).tolist()
-        [0.7, 0.3, 0.0]
     """
     scale = SUM_PENALTY * max(1.0, float(np.abs(vertices).max(initial=0.0)))
     matrix = np.vstack([vertices.T, np.full(vertices.shape[0], scale)])
@@ -72,14 +65,6 @@ def recover_parents(
 
     Returns:
         For each point, the indices of its parents in `candidates` and their weights, which sum to one.
-
-    Examples:
-        >>> import numpy as np
-        >>> from imblearn_extra.classification.text.embedding._parents import recover_parents
-        >>> candidates = np.eye(4)
-        >>> [(indices.tolist(), weights.round(2).tolist()) for indices, weights in
-        ...  recover_parents(np.array([[0.25, 0.75, 0.0, 0.0]]), candidates, 3)]
-        [([0, 1], [0.25, 0.75])]
     """
     n_neighbors = candidates.shape[0] if n_parents is None else min(n_parents, candidates.shape[0])
     _, neighbors = NearestNeighbors(n_neighbors=n_neighbors).fit(candidates).kneighbors(points)

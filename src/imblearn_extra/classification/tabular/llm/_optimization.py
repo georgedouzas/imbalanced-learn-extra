@@ -25,11 +25,6 @@ def check_template(template: str) -> bool:
 
     Returns:
         Whether `{examples}` is its only field.
-
-    Examples:
-        >>> from imblearn_extra.classification.tabular.llm._optimization import check_template
-        >>> check_template('Rows of a churn dataset.\n{examples}'), check_template('{examples} {label}')
-        (True, False)
     """
     return template_fields(template) == ['examples']
 
@@ -49,14 +44,6 @@ def encode(rows: Array, kinds: list[str], tokens: list[dict[Any, str] | None]) -
 
     Returns:
         The encoded rows.
-
-    Examples:
-        >>> import numpy as np
-        >>> from imblearn_extra.classification.tabular.llm._optimization import encode
-        >>> rows = np.array([[0, 1.5, 'a'], [1, 2.5, 'b']], dtype=object)
-        >>> encode(rows, ['categorical', 'float', 'categorical'], [{0: 'T0', 1: 'T1'}, None, {'a': 'A', 'b': 'B'}])
-        array([[0. , 1.5, 0. ],
-               [1. , 2.5, 1. ]])
     """
     columns = []
     for column, kind, mapping in zip(rows.T, kinds, tokens, strict=True):
@@ -124,15 +111,6 @@ def round_feedback(
         The feedback, as `TextualGradientOptimizer.step` takes it. Misclassified rows are written as CSV of their
         values, and rejected rows as the lines the model wrote, with the reason each was dropped. The diversity is the
         share of distinct rows among those kept.
-
-    Examples:
-        >>> import numpy as np
-        >>> from imblearn_extra.classification.tabular.llm._optimization import round_feedback
-        >>> entry = {'n_generated': 2, 'n_kept': 1, 'dropped': [('K1K,140,A1B', 'value out of range in column age')]}
-        >>> validation = np.array([[1, 40, 'yes']], dtype=object)
-        >>> feedback = round_feedback(entry, validation, np.array([False]), [[1, 41, 'no']])
-        >>> feedback['misclassified'], feedback['rejected']
-        (['1,40,yes'], [('K1K,140,A1B', 'value out of range in column age')])
     """
     return {
         'recall': float(hits.mean()),

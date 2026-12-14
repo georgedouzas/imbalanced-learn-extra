@@ -2,12 +2,12 @@
 
 import numpy as np
 import pytest
+from imblearn.over_sampling import RandomOverSampler
 from sklearn.base import clone
 from sklearn.exceptions import NotFittedError
 from sklearn.utils._param_validation import InvalidParameterError
 
-from imblearn_extra.regression import BoxPlotRelevance
-from imblearn_extra.regression._relevance import make_bins
+from imblearn_extra.regression import BoxPlotRelevance, RegressionOverSampler
 
 Y = np.concatenate([[-30.0, -20.0], np.linspace(-5, 5, 21), [20.0, 30.0]])
 Y_WITHOUT_OUTLIERS = np.linspace(-5, 5, 21)
@@ -15,6 +15,14 @@ MEDIAN = 0.0
 ADJACENT = 5.0
 HALFWAY = 2.5
 OUTLIER = 20.0
+X = Y.reshape(-1, 1)
+LOWER_RARE, UPPER_RARE = [0, 1], [23, 24]
+N_NORMAL = 21
+
+
+def outlier_relevance(y):
+    """Return relevance 1 for the outliers and 0 for the other values."""
+    return (np.abs(y) >= OUTLIER).astype(float)
 
 
 def test_relevance_both_extremes():
@@ -85,6 +93,10 @@ def test_invalid_extremes():
 
 def test_bins_by_increasing_target():
     """Test that the normal samples form bin 0 and each region of rare values a bin, by increasing target."""
-    bins, ranges = make_bins(Y, np.abs(Y) >= OUTLIER)
-    assert bins.tolist() == [1, 1] + [0] * 21 + [2, 2]
-    assert ranges.tolist() == [[-5, 5], [-30, -20], [20, 30]]
+    sampler = RegressionOverSampler(RandomOverSampler(random_state=0), relevance=outlier_relevance)
+    sampler.fit_resample(X, Y)
+    assert sampler.bins_.tolist() == [[-5, 5], [-30, -20], [20, 30]]
+    assert sampler.sampling_strategy_ == {1: N_NORMAL - 2, 2: N_NORMAL - 2}
+    drawn = sampler.oversampler_.sample_indices_[Y.size :]
+    assert set(drawn) == {*LOWER_RARE, *UPPER_RARE}
+    assert np.isin(drawn, LOWER_RARE).sum() == N_NORMAL - 2

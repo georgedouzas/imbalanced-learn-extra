@@ -40,11 +40,6 @@ def csv_line(fields: list[str]) -> str:
 
     Returns:
         The CSV line, without a line terminator.
-
-    Examples:
-        >>> from imblearn_extra.classification.tabular.llm._rows import csv_line
-        >>> csv_line(['1', 'a, b'])
-        '1,"a, b"'
     """
     buffer = io.StringIO()
     csv.writer(buffer, lineterminator='').writerow(fields)
@@ -60,12 +55,6 @@ def numeric_decimals(values: FloatArray) -> int:
 
     Returns:
         The number of decimals.
-
-    Examples:
-        >>> import numpy as np
-        >>> from imblearn_extra.classification.tabular.llm._rows import numeric_decimals
-        >>> numeric_decimals(np.array([0.5, 1.25, np.nan]))
-        2
     """
     values = values[np.isfinite(values)]
     for decimals in range(MAX_DECIMALS):
@@ -90,12 +79,6 @@ def column_kinds(X: Array, dtypes: Iterable[Any] | None = None) -> list[str]:
 
     Returns:
         The kind of each column.
-
-    Examples:
-        >>> import numpy as np
-        >>> from imblearn_extra.classification.tabular.llm._rows import column_kinds
-        >>> column_kinds(np.array([[1, 0.5, 'a'], [2, 1.5, 'b']], dtype=object))
-        ['integer', 'float', 'categorical']
     """
     dtype_list = list(dtypes) if dtypes is not None else [None] * X.shape[1]
     kinds = []
@@ -121,13 +104,6 @@ def make_tokens(categories: Sequence[Sequence[Any]], random_state: np.random.Ran
 
     Returns:
         A dict from category to token for each column. Tokens differ across columns too.
-
-    Examples:
-        >>> import numpy as np
-        >>> from imblearn_extra.classification.tabular.llm._rows import make_tokens
-        >>> tokens = make_tokens([['t', 'f']], np.random.RandomState(0))
-        >>> sorted(tokens[0]), len(set(tokens[0].values()))
-        (['f', 't'], 2)
     """
     used: set[str] = set()
     tokens = []

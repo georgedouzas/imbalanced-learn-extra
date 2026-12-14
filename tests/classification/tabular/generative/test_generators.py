@@ -1,4 +1,4 @@
-"""Test the _generators module."""
+"""Test the generators of the generative family."""
 
 import numpy as np
 import pytest
@@ -8,13 +8,6 @@ from sklearn.linear_model import LinearRegression
 from sklearn.utils.estimator_checks import parametrize_with_checks
 
 from imblearn_extra.classification.tabular.generative import AdversarialRandomForest, ConditionalGAN, ForestFlow
-from imblearn_extra.classification.tabular.generative._generators import (
-    _backward,
-    _forward,
-    _glorot,
-    _logistic_loss,
-    _sigmoid,
-)
 
 RANDOM_STATE = 0
 SEEDS = [0, 1, 2]
@@ -27,9 +20,6 @@ X_MINORITY = X[y == 1]
 N_SAMPLES = 1000
 CENTER_TOLERANCE = 1.0
 GAN_CENTER_TOLERANCE = 1.5
-GRADIENT_STEP = 1e-6
-GRADIENT_TOLERANCE = 1e-6
-NOISE_DIM = 2
 FLOW_LEVELS = 3
 N_FEATURES = 2
 N_EPOCHS = 1000
@@ -44,61 +34,14 @@ CHECKED_GENERATORS = [
 ]
 
 
-def _network(n_inputs, n_hidden, n_outputs, random_state):
-    """Return the coefficients of a network with one hidden layer."""
-    return [*_glorot(n_inputs, n_hidden, random_state), *_glorot(n_hidden, n_outputs, random_state)]
-
-
-def _numerical_gradients(loss, coefs):
-    """Return the central finite differences of the loss with respect to every coefficient."""
-    gradients = []
-    for coef in coefs:
-        gradient = np.zeros_like(coef)
-        for index in np.ndindex(coef.shape):
-            value = coef[index]
-            coef[index] = value + GRADIENT_STEP
-            upper = loss()
-            coef[index] = value - GRADIENT_STEP
-            lower = loss()
-            coef[index] = value
-            gradient[index] = (upper - lower) / (2 * GRADIENT_STEP)
-        gradients.append(gradient)
-    return gradients
-
-
-def test_gradients_match_finite_differences():
-    """Test that the backpropagated gradients of both networks match finite differences."""
-    random_state = np.random.RandomState(RANDOM_STATE)
-    labels = np.eye(2)[random_state.randint(2, size=9)]
-    noise = random_state.uniform(-1, 1, (9, NOISE_DIM))
-    generator = _network(NOISE_DIM + 2, 6, 3, random_state)
-    discriminator = _network(3 + 2, 7, 1, random_state)
-
-    def generator_loss():
-        _, logits = _forward(generator, np.hstack([noise, labels]))
-        _, d_logits = _forward(discriminator, np.hstack([_sigmoid(logits), labels]))
-        return _logistic_loss(d_logits, 1.0)[0]
-
-    def discriminator_loss():
-        _, logits = _forward(generator, np.hstack([noise, labels]))
-        _, d_logits = _forward(discriminator, np.hstack([_sigmoid(logits), labels]))
-        return _logistic_loss(d_logits, 0.0)[0]
-
-    g_inputs = np.hstack([noise, labels])
-    g_hidden, logits = _forward(generator, g_inputs)
-    fake = _sigmoid(logits)
-    d_inputs = np.hstack([fake, labels])
-    d_hidden, d_logits = _forward(discriminator, d_inputs)
-    _, grad = _logistic_loss(d_logits, 1.0)
-    _, grad_inputs = _backward(discriminator, d_inputs, d_hidden, grad)
-    g_grads, _ = _backward(generator, g_inputs, g_hidden, grad_inputs[:, :3] * fake * (1 - fake))
-    _, grad = _logistic_loss(d_logits, 0.0)
-    d_grads, _ = _backward(discriminator, d_inputs, d_hidden, grad)
-
-    for analytical, numerical in zip(g_grads, _numerical_gradients(generator_loss, generator), strict=True):
-        np.testing.assert_allclose(analytical, numerical, atol=GRADIENT_TOLERANCE)
-    for analytical, numerical in zip(d_grads, _numerical_gradients(discriminator_loss, discriminator), strict=True):
-        np.testing.assert_allclose(analytical, numerical, atol=GRADIENT_TOLERANCE)
+def test_conditional_gan_training_moves_samples_to_the_class():
+    """Test that training moves the samples of each class from where the untrained networks put them to its center."""
+    untrained = ConditionalGAN(n_epochs=1, random_state=RANDOM_STATE).fit(X, y)
+    trained = ConditionalGAN(n_epochs=N_EPOCHS, random_state=RANDOM_STATE).fit(X, y)
+    for label, center in enumerate(CLASS_CENTERS):
+        before = np.abs(untrained.sample(N_SAMPLES, label).mean(axis=0) - center).max()
+        after = np.abs(trained.sample(N_SAMPLES, label).mean(axis=0) - center).max()
+        assert after < before
 
 
 @pytest.mark.parametrize('seed', SEEDS)

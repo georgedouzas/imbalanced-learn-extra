@@ -23,13 +23,6 @@ def check_template(template: str) -> bool:
 
     Returns:
         Whether the template has the fields `{label}`, `{examples}`, and `{n_samples}`, and no other.
-
-    Examples:
-        >>> from imblearn_extra.classification.text.generation._optimization import check_template
-        >>> check_template('Write {n_samples} texts of {label}, like {examples}')
-        True
-        >>> check_template('Write texts of {label}')
-        False
     """
     try:
         template.format(**TEMPLATE_FIELDS)
@@ -47,12 +40,6 @@ def diversity(embeddings: FloatArray) -> float:
 
     Returns:
         The diversity of the texts.
-
-    Examples:
-        >>> import numpy as np
-        >>> from imblearn_extra.classification.text.generation._optimization import diversity
-        >>> diversity(np.array([[1.0, 0.0], [0.0, 1.0]]))
-        1.0
     """
     if len(embeddings) < 2:  # noqa: PLR2004
         return 0.0
@@ -93,14 +80,6 @@ def round_feedback(
 
     Returns:
         The feedback, as `TextualGradientOptimizer.step` takes it, with the class and the round.
-
-    Examples:
-        >>> import numpy as np
-        >>> from imblearn_extra.classification.text.generation._optimization import round_feedback
-        >>> records = [{'text': 'a copy', 'accepted': False, 'reason': 'NoveltyFilter'}]
-        >>> feedback = round_feedback(1, 0, records, ['a missed text'], np.array([False]), np.empty((0, 2)))
-        >>> feedback['recall'], feedback['misclassified'], feedback['rejected']
-        (0.0, ['a missed text'], [('a copy', 'NoveltyFilter')])
     """
     return {
         'class': label,

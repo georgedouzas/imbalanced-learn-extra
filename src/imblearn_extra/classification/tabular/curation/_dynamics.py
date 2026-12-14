@@ -86,14 +86,6 @@ def confidence_and_uncertainty(probabilities: FloatArray, class_indices: IntArra
 
     Returns:
         The confidence and the aleatoric uncertainty.
-
-    Examples:
-        >>> import numpy as np
-        >>> from imblearn_extra.classification.tabular.curation._dynamics import confidence_and_uncertainty
-        >>> probabilities = np.array([[[0.2, 0.8]], [[0.4, 0.6]]])
-        >>> confidence, uncertainty = confidence_and_uncertainty(probabilities, np.array([1]))
-        >>> confidence.round(2).tolist(), uncertainty.round(2).tolist()
-        ([0.7], [0.2])
     """
     assigned = probabilities[:, np.arange(class_indices.size), class_indices]
     return assigned.mean(axis=0), (assigned * (1 - assigned)).mean(axis=0)

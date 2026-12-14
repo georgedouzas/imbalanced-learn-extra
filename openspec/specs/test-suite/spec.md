@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change test-through-public-api. Update Purpose after archive.
+Keep the tests bound to the behavior users see, so private code can change without changing a test.
 
 ## Requirements
 

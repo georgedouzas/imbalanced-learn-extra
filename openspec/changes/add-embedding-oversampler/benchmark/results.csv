@@ -1,0 +1,37 @@
+dataset,seed,method,balanced_accuracy,minority_f1,n_calls,n_rejected,synthetic
+SMS Spam Collection,0,No oversampling,0.5,0.0,0,0,0
+SMS Spam Collection,0,SMOTE on TF-IDF,0.7595000000000001,0.6797385620915033,0,0,60
+SMS Spam Collection,0,SMOTE on LSA embeddings,0.7795000000000001,0.7133757961783439,0,0,60
+SMS Spam Collection,0,"No oversampling, texts",0.5,0.0,0,0,0
+SMS Spam Collection,0,PromptGenerator,0.9195,0.8309178743961353,0,0,60
+SMS Spam Collection,0,InterpolationGenerator,0.54,0.14814814814814814,55,5,60
+SMS Spam Collection,1,No oversampling,0.5,0.0,0,0,0
+SMS Spam Collection,1,SMOTE on TF-IDF,0.8240000000000001,0.7415730337078652,0,0,60
+SMS Spam Collection,1,SMOTE on LSA embeddings,0.7795,0.6785714285714286,0,0,60
+SMS Spam Collection,1,"No oversampling, texts",0.5,0.0,0,0,0
+SMS Spam Collection,1,PromptGenerator,0.886,0.7397260273972602,0,0,60
+SMS Spam Collection,1,InterpolationGenerator,0.6234999999999999,0.390625,47,6,60
+SMS Spam Collection,2,No oversampling,0.5,0.0,0,0,0
+SMS Spam Collection,2,SMOTE on TF-IDF,0.842,0.7526881720430108,0,0,60
+SMS Spam Collection,2,SMOTE on LSA embeddings,0.8205,0.7135135135135136,0,0,60
+SMS Spam Collection,2,"No oversampling, texts",0.5,0.0,0,0,0
+SMS Spam Collection,2,PromptGenerator,0.8965,0.7545454545454545,0,0,60
+SMS Spam Collection,2,InterpolationGenerator,0.7165,0.5827814569536424,43,9,60
+"20 Newsgroups, autos vs medicine",0,No oversampling,0.5,0.0,0,0,0
+"20 Newsgroups, autos vs medicine",0,SMOTE on TF-IDF,0.535,0.1308411214953271,0,0,60
+"20 Newsgroups, autos vs medicine",0,SMOTE on LSA embeddings,0.535,0.1308411214953271,0,0,60
+"20 Newsgroups, autos vs medicine",0,"No oversampling, texts",0.5,0.0,0,0,0
+"20 Newsgroups, autos vs medicine",0,PromptGenerator,0.6008823529411764,0.30120481927710846,0,0,60
+"20 Newsgroups, autos vs medicine",0,InterpolationGenerator,0.6247058823529412,0.3851851851851852,47,1,60
+"20 Newsgroups, autos vs medicine",1,No oversampling,0.5,0.0,0,0,0
+"20 Newsgroups, autos vs medicine",1,SMOTE on TF-IDF,0.535,0.1308411214953271,0,0,60
+"20 Newsgroups, autos vs medicine",1,SMOTE on LSA embeddings,0.535,0.1308411214953271,0,0,60
+"20 Newsgroups, autos vs medicine",1,"No oversampling, texts",0.5,0.0,0,0,0
+"20 Newsgroups, autos vs medicine",1,PromptGenerator,0.6220588235294118,0.3315508021390374,0,0,60
+"20 Newsgroups, autos vs medicine",1,InterpolationGenerator,0.618235294117647,0.3779527559055118,53,1,60
+"20 Newsgroups, autos vs medicine",2,No oversampling,0.5,0.0,0,0,0
+"20 Newsgroups, autos vs medicine",2,SMOTE on TF-IDF,0.515,0.05825242718446602,0,0,60
+"20 Newsgroups, autos vs medicine",2,SMOTE on LSA embeddings,0.515,0.05825242718446602,0,0,60
+"20 Newsgroups, autos vs medicine",2,"No oversampling, texts",0.5,0.0,0,0,0
+"20 Newsgroups, autos vs medicine",2,PromptGenerator,0.6520588235294118,0.40229885057471265,0,0,60
+"20 Newsgroups, autos vs medicine",2,InterpolationGenerator,0.5958823529411765,0.31496062992125984,35,0,60

@@ -15,8 +15,8 @@ other generator. That brings SMOTE, Geometric SMOTE, and Simplicial SMOTE to tex
 
 - Add `EmbeddingOverSampler`, which embeds texts with a caller-supplied `embedder`, runs an inner numeric
   `oversampler` in embedding space, and returns the original and synthetic embeddings with their labels.
-- Add `InterpolationGenerator`, a generator for `TextOverSampler` that embeds the real texts with its own `embedder`,
-  runs an inner numeric oversampler on those embeddings, decodes each synthetic point with a `decoder`, and keeps a
+- Add `InterpolationGenerator`, a conditional generator for `TextOverSampler` that embeds the real texts of every
+  class with its own `embedder`, runs an inner numeric oversampler on those embeddings, decodes each synthetic point with a `decoder`, and keeps a
   decoded text only if its embedding lies within `max_decode_distance` of the target point.
 - Add `InterpolationPromptDecoder`, which asks a caller-supplied `llm` for a text blending the parent texts of a
   synthetic point in the proportions of their interpolation weights. A caller can pass another decoder, such as
@@ -31,11 +31,16 @@ other generator. That brings SMOTE, Geometric SMOTE, and Simplicial SMOTE to tex
 
 ### Modified Capabilities
 
+- `text-oversampling`: `TextOverSampler` fits a conditional generator, one whose `sample` takes the class `y`, once on
+  the real texts of every class, and asks it for the texts of each class, as `GenerativeOverSampler` does for tabular
+  generators.
+
 ## Impact
 
 - New family `imblearn_extra.classification.text.embedding` in the `text` subpackage, which `add-text-oversampling` creates.
   `InterpolationGenerator` imports the generator interface from the public surface of `imblearn_extra.classification.text.generation`.
-- Depends on `add-text-oversampling` for the generator interface and the shared LLM runtime.
+- Depends on `add-text-oversampling` for the generator interface and the shared LLM runtime, and changes how
+  `TextOverSampler` fits conditional generators.
 - The inner oversampler can be any library or imbalanced-learn oversampler, including `SimplicialSMOTE` once
   `add-simplicial-smote` lands.
 - Registers its estimators in the estimator-check harness, so they pass the scikit-learn and imbalanced-learn checks

@@ -33,14 +33,17 @@ categorical features.
 - Text oversampling with `TextOverSampler`, which asks a generator such as `PromptGenerator` for new texts of a class
   and keeps only those that its filters accept, by default the `NoveltyFilter`.
 
+- Oversampling of text in embedding space with `EmbeddingOverSampler`, and the experimental `InterpolationGenerator`,
+  which decodes synthetic embeddings to text.
+
 - Regression oversampling with `RegressionOverSampler`, which converts any oversampler, of any data type, into one that
   oversamples the rare values of a continuous target.
 
 The algorithms are grouped by task, then by the type of data they oversample, and then by algorithm family. The
 classification families that work on tabular data are imported from `imblearn_extra.classification.tabular.clover`,
 `imblearn_extra.classification.tabular.smote`, `imblearn_extra.classification.tabular.generative`,
-`imblearn_extra.classification.tabular.curation`, and `imblearn_extra.classification.tabular.llm`. The text family is
-imported from `imblearn_extra.classification.text.generation`.
+`imblearn_extra.classification.tabular.curation`, and `imblearn_extra.classification.tabular.llm`. The text families
+are imported from `imblearn_extra.classification.text.generation` and `imblearn_extra.classification.text.embedding`.
 `RegressionOverSampler` works on any data type, so it is imported from `imblearn_extra.regression` directly.
 
 ## Migrating from earlier versions
@@ -630,6 +633,61 @@ the SMS Spam Collection and two newsgroups of 20 Newsgroups with Claude Haiku, t
 steps of 0.25, and the optimized prompt did not beat the fixed prompt. Use it for classes with a few dozen real texts
 or more.
 
+### Oversampling in embedding space
+
+The numeric oversamplers apply to text once a frozen encoder maps the texts to embeddings, which improves the
+classifier head on imbalanced text[^17]. `EmbeddingOverSampler` embeds the texts with an `embedder` and resamples the
+embeddings with any numeric `oversampler`, SMOTE by default, under its own `sampling_strategy`. It returns the original
+and synthetic embeddings, a training set for a classifier on the embeddings:
+
+```python
+>>> from imblearn.over_sampling import SMOTE
+>>> from imblearn_extra.classification.text.embedding import EmbeddingOverSampler
+>>> vocabulary = ['good', 'great', 'fine', 'bad', 'poor', 'dull']
+>>> def embedder(texts):
+...     return np.array([[text.split().count(word) for word in vocabulary] for text in texts], dtype=float)
+>>> texts = ['good movie', 'great film', 'fine plot', 'bad movie', 'poor film', 'dull plot', 'bad plot', 'poor movie']
+>>> sampler = EmbeddingOverSampler(embedder, SMOTE(k_neighbors=2), random_state=0)
+>>> embeddings, labels = sampler.fit_resample(texts, [1, 1, 1, 0, 0, 0, 0, 0])
+>>> embeddings.shape
+(10, 6)
+```
+
+An imbalanced-learn pipeline skips samplers when it predicts, so in a pipeline embed the texts with a transformer, such
+as `FunctionTransformer(embedder)`, followed by the numeric oversampler itself.
+
+To obtain texts, `InterpolationGenerator` is a generator for `TextOverSampler`, and is experimental. It is conditional:
+its `sample` takes the class `y`, so `TextOverSampler` fits it once on the texts of every class, and oversamplers that
+use the other classes, such as Borderline-SMOTE, place their points as they do on numeric data. Asked for texts of a
+class, it runs the oversampler on the embeddings, recovers the parents of each synthetic point as the convex
+combination of the real embeddings of the class that reproduces it, and asks its `decoder` for a text.
+`InterpolationPromptDecoder` prompts an `llm` with the parent texts and their weights, such as 0.7 and 0.3 for a SMOTE
+point 30 percent of the way between two texts, and asks for one text blending them in those proportions. A decoder is
+any object with `decode(parents, weights)`, such as a wrapper of Vec2Text[^18]. A decoded text is kept only when its
+embedding lies within `max_decode_distance` of its point, by default no farther than the farthest parent, and the
+dropped decodings are counted in `n_rejected_`:
+
+```python
+>>> from imblearn_extra.classification.text.embedding import InterpolationGenerator
+>>> class Decoder:
+...     def decode(self, parents, weights):
+...         return parents[int(np.argmax(weights))]
+>>> generator = InterpolationGenerator(embedder, Decoder(), SMOTE(k_neighbors=2))
+>>> sampler = TextOverSampler(generator, embedder, filters=[], random_state=0)
+>>> texts_resampled, labels_resampled = sampler.fit_resample(texts, [1, 1, 1, 0, 0, 0, 0, 0])
+>>> print(sorted(Counter(labels_resampled).items()))
+[(0, 5), (1, 5)]
+```
+
+The parents are exact for SMOTE when the class has fewer texts than the embedding has dimensions, the usual case for a
+language model encoder. Otherwise they are a sparse combination that reproduces the point. `n_parents` bounds the
+search to the nearest real embeddings, for classes of thousands of texts. A conditional generator has one decoder, so
+its `max_calls` is shared by all classes.
+
+In a benchmark with balanced classes of 75 texts, an LSA encoder, and Claude Haiku, `InterpolationGenerator` reached a
+balanced accuracy of 0.627 on the SMS Spam Collection against 0.901 for `PromptGenerator`, and was level with it on two
+newsgroups of 20 Newsgroups. Start with `PromptGenerator`.
+
 ### Cost, reproducibility, and privacy
 
 Each round costs one LLM call per batch. `max_calls` caps the calls of a fitted `PromptGenerator`, so each class has
@@ -769,3 +827,8 @@ wraps.
 [^16]: [J. Kim, T. Kim, J. Choo, "EPIC: Effective prompting for imbalanced-class data synthesis in tabular data
     classification via large language models", Advances in Neural Information Processing Systems, vol. 37,
     2024.](https://proceedings.neurips.cc/paper_files/paper/2024/hash/37f2f382b1e1f1e887d610e7ea047086-Abstract.html)  
+[^17]: [A. Choudhary, C. Thiels, H. Salehinejad, "Synthetic feature augmentation improves generalization performance of
+    language models", IEEE Symposium Series on Computational Intelligence, 2025.](https://arxiv.org/abs/2501.06434)  
+[^18]: [J. X. Morris, V. Kuleshov, V. Shmatikov, A. M. Rush, "Text embeddings reveal (almost) as much as text",
+    Proceedings of the 2023 Conference on Empirical Methods in Natural Language Processing, pp. 12448-12460,
+    2023.](https://aclanthology.org/2023.emnlp-main.765)  

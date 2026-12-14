@@ -18,7 +18,7 @@ from sklearn.utils._param_validation import HasMethods, Interval
 
 from ...._types import Array, BoolArray, Embedder, FloatArray, IntArray, ObjectArray, RandomStateLike, TargetLike
 from ....errors import CallBudgetExhaustedError
-from ....utils import check_strings, seed_unseeded
+from ....utils import check_strings, is_conditional, seed_unseeded
 from ._filters import BaseFilter, FidelityFilter, NoveltyFilter, proxy_classifier
 from ._texts import check_texts, embed
 
@@ -27,15 +27,18 @@ class TextOverSampler(BaseOverSampler):
     """Oversample text classification data with new texts written by a generator and kept by filters.
 
     For each class to oversample, the sampler fits a clone of the generator on the real texts of the class and clones
-    of the filters on the embeddings of all real texts, and asks the generator, round after round, for the texts the
-    class still misses. A candidate is kept only when every filter predicts 1 for it, and is then passed to
-    `partial_fit` of the filters that have it. The rounds stop when the sampling strategy is met, after `max_rounds`,
-    or when the generators spend their LLM call budget.
+    of the filters on the embeddings of all real texts. A conditional generator, whose `sample` takes `y`, is instead
+    fitted once on the real texts of every class and asked for the texts of each class with `y`. The sampler asks the
+    generators, round after round, for the texts each class still misses. A candidate is kept only when every filter
+    predicts 1 for it, and is then passed to `partial_fit` of the filters that have it. The rounds stop when the
+    sampling strategy is met, after `max_rounds`, or when the generators spend their LLM call budget.
 
     Args:
         generator:
             A scikit-learn estimator with `fit(X, y)` on the real texts of a class and `sample(n_samples)` returning a
-            list of new texts of the class, such as `PromptGenerator`.
+            list of new texts of the class, such as `PromptGenerator`, or a conditional one with `fit(X, y)` on the
+            real texts of every class and `sample(n_samples, y)` returning new texts of class `y`, such as
+            `InterpolationGenerator`. A conditional generator shares one LLM call budget across the classes.
 
         embedder:
             A callable taking a sequence of texts and returning their embeddings, one row per text.
@@ -188,7 +191,12 @@ class TextOverSampler(BaseOverSampler):
             if target_class in self.validation_indices_ and hasattr(generator, '_round_size'):
                 n_requested = generator._round_size(n_missing)
             try:
-                candidates = check_strings(generator, generator.sample(n_requested))
+                samples = (
+                    generator.sample(n_requested, y=target_class)
+                    if is_conditional(generator)
+                    else generator.sample(n_requested)
+                )
+                candidates = check_strings(generator, samples)
             except CallBudgetExhaustedError:
                 self._exhausted.add(target_class)
                 continue
@@ -283,11 +291,16 @@ class TextOverSampler(BaseOverSampler):
         self.feedback_: dict[Any, list[dict[str, Any]]] = {}
         self.generators_ = {}
         self.filters_ = {}
+        shared = None
+        if is_conditional(self.generator):
+            shared = seed_unseeded(clone(self.generator), random_state).fit(X[~self._held_out], y[~self._held_out])
         for label in self._missing:
             is_class = y == label
             seen = is_class & ~self._held_out
-            generator = seed_unseeded(clone(self.generator), random_state)
-            self.generators_[label] = generator.fit(X[seen], y[seen])
+            if shared is None:
+                self.generators_[label] = seed_unseeded(clone(self.generator), random_state).fit(X[seen], y[seen])
+            else:
+                self.generators_[label] = shared
             self.filters_[label] = [clone(filter_).fit(embeddings, is_class) for filter_ in filters]
         self.history_: list[dict[str, Any]] = []
         self._accepted: dict[Any, list[str]] = {label: [] for label in self._missing}

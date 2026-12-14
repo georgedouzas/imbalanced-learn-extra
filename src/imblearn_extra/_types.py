@@ -46,3 +46,9 @@ class PromptOptimizer(Protocol):
     """A prompt optimizer, whose `step(prompt, feedback)` returns a new prompt."""
 
     step: Callable[..., str]
+
+
+class Decoder(Protocol):
+    """A decoder of synthetic embeddings, whose `decode(parents, weights)` returns a text."""
+
+    decode: Callable[..., str]

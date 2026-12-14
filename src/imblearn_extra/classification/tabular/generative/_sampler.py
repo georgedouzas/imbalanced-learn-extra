@@ -3,7 +3,6 @@
 # Author: Georgios Douzas <gdouzas@icloud.com>
 # License: MIT
 
-import inspect
 import warnings
 from collections.abc import Callable
 from numbers import Integral, Real
@@ -20,7 +19,7 @@ from sklearn.utils._param_validation import HasMethods, Interval
 
 from ...._types import Array, BoolArray, FeatureArray, FloatArray, Generator, IntArray, RandomStateLike
 from ....errors import InvalidOutputError, MissingMethodError
-from ....utils import DANGER_SHARE, seed_unseeded, share_of_other_classes
+from ....utils import DANGER_SHARE, is_conditional, seed_unseeded, share_of_other_classes
 from ._generators import AdversarialRandomForest
 
 MIN_CLASS_SIZE = 30
@@ -34,11 +33,6 @@ def _check_generator(generator: Generator) -> None:
         if not callable(getattr(generator, method, None)):
             error_msg = f'The generator {generator!r} has no `{method}` method, so it cannot generate samples.'
             raise MissingMethodError(error_msg)
-
-
-def _is_conditional(generator: Generator) -> bool:
-    """Return whether the generator samples a given class, by the `y` argument of its `sample` method."""
-    return 'y' in inspect.signature(generator.sample).parameters
 
 
 def _nearest_distances(X: FloatArray, queries: FloatArray, exclude_self: bool) -> FloatArray:
@@ -186,7 +180,7 @@ class GenerativeOverSampler(BaseOverSampler):
                     UserWarning,
                     stacklevel=3,
                 )
-        if _is_conditional(generator):
+        if is_conditional(generator):
             fitted = seed_unseeded(clone(generator), random_state)
             fitted.fit(X, np.where(overlap, codes.max() + 1, codes))
             self.generators_ = dict.fromkeys(oversampled, fitted)
@@ -205,7 +199,7 @@ class GenerativeOverSampler(BaseOverSampler):
     def _draw(self: Self, label: object, code: int, n_samples: int, n_features: int) -> FloatArray:
         """Return the samples the generator of the class draws, after checking their shape."""
         generator = self.generators_[label]
-        samples = generator.sample(n_samples, code) if _is_conditional(generator) else generator.sample(n_samples)
+        samples = generator.sample(n_samples, code) if is_conditional(generator) else generator.sample(n_samples)
         samples = np.asarray(samples, dtype=np.float64)
         if samples.shape != (n_samples, n_features):
             error_msg = (

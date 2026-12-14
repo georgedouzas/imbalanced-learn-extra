@@ -74,6 +74,9 @@ categorical features.
   written as CSV, with categorical values mapped to unique tokens, and keeps the generated rows that pass a schema
   validation, after EPIC.
 
+- Oversampling of text in the embedding space of a frozen encoder with `EmbeddingOverSampler`, and the experimental
+  `InterpolationGenerator`, which decodes synthetic embeddings to text for `TextOverSampler`.
+
 - Regression oversampling with `RegressionOverSampler`, which converts any oversampler into one that oversamples the rare
   values of a continuous target.
 

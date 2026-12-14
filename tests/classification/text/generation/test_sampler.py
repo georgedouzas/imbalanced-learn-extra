@@ -117,6 +117,20 @@ class WordCounts:
         return 'WordCounts()'
 
 
+class ConditionalGenerator(FixedGenerator):
+    """Return reviews naming the class asked for, and record the classes and texts it was fitted on."""
+
+    def fit(self, X, y):
+        """Store the real reviews and classes."""
+        self.classes_ = sorted(set(y))
+        return super().fit(X, y)
+
+    def sample(self, n_samples=1, y=None):
+        """Return reviews of class `y`."""
+        self.calls_ += 1
+        return [f'awful {VOCABULARY[index % len(VOCABULARY)]} {y}' for index in range(n_samples)]
+
+
 class RefiningGenerator(FixedGenerator):
     """Return the same reviews on every call and record the feedback it receives."""
 
@@ -176,6 +190,17 @@ def test_custom_generator():
     assert sampler.generators_[0] is not generator
     assert sampler.generators_[0].n_reviews_ == len(NEGATIVE)
     assert sampler.generators_[0].random_state is not None
+
+
+def test_conditional_generator_sees_every_class():
+    """Test that a conditional generator is fitted once on every class and asked for each class with `y`."""
+    sampler = TextOverSampler(ConditionalGenerator(), WordCounts(), filters=[], random_state=0)
+    texts, labels = sampler.fit_resample(TEXTS, LABELS)
+    generator = sampler.generators_[0]
+    assert generator.n_reviews_ == len(TEXTS)
+    assert generator.classes_ == [0, 1]
+    assert all(text.endswith(' 0') for text in texts[len(TEXTS) :])
+    assert Counter(labels) == {0: len(POSITIVE), 1: len(POSITIVE)}
 
 
 def test_generator_without_sample():

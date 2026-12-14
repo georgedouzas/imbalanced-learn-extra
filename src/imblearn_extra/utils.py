@@ -3,6 +3,8 @@
 # Author: Georgios Douzas <gdouzas@icloud.com>
 # License: MIT
 
+import inspect
+
 import numpy as np
 from joblib import Memory
 from sklearn.neighbors import NearestNeighbors
@@ -79,6 +81,27 @@ def share_of_other_classes(nn: NearestNeighbors, X: FeatureArray, y: Array, indi
     """
     neighbors = nn.fit(X).kneighbors(_safe_indexing(X, indices), return_distance=False)[:, 1:]
     return (y[neighbors] != y[indices][:, None]).mean(axis=1)
+
+
+def is_conditional(generator: object) -> bool:
+    """Return whether a generator samples a given class, by a `y` argument of its `sample` method.
+
+    Args:
+        generator:
+            An object with a `sample` method.
+
+    Returns:
+        Whether `sample` takes `y`.
+
+    Examples:
+        >>> from imblearn_extra.utils import is_conditional
+        >>> class Conditional:
+        ...     def sample(self, n_samples, y):
+        ...         return []
+        >>> is_conditional(Conditional())
+        True
+    """
+    return 'y' in inspect.signature(generator.sample).parameters  # type: ignore[attr-defined]
 
 
 def seed_unseeded(estimator: EstimatorT, random_state: np.random.RandomState) -> EstimatorT:

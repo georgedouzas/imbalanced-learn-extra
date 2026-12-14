@@ -10,4 +10,6 @@ Each algorithm family is a subpackage with its own surface:
 with `GenerativeOverSampler`, `ConditionalGAN`, `ForestFlow`, and `AdversarialRandomForest`.
 - [`curation`][imblearn_extra.classification.tabular.curation]: curation of the synthetic samples of any oversampler,
 with `CuratedOverSampler`.
+- [`llm`][imblearn_extra.classification.tabular.llm]: oversampling of mixed-type data with an LLM, with
+`LLMTabularOverSampler`.
 """

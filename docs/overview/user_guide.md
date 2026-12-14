@@ -22,6 +22,14 @@ categorical features.
 - Simplicial SMOTE with `SimplicialSMOTE`, `SimplicialBorderlineSMOTE`, and `SimplicialADASYN`, which generate samples
   inside the simplices of the minority neighborhood graph.
 
+- Generative oversampling with `GenerativeOverSampler`, which draws the samples of each class from a generative model.
+
+- Curated oversampling with `CuratedOverSampler`, which keeps only the synthetic samples of any oversampler that the
+  real data supports.
+
+- LLM tabular oversampling with `LLMTabularOverSampler`, which prompts an LLM with class-balanced rows written as CSV,
+  after EPIC.
+
 - Text oversampling with `TextOverSampler`, which asks a generator such as `PromptGenerator` for new texts of a class
   and keeps only those that its filters accept, by default the `NoveltyFilter`.
 
@@ -29,10 +37,11 @@ categorical features.
   oversamples the rare values of a continuous target.
 
 The algorithms are grouped by task, then by the type of data they oversample, and then by algorithm family. The
-classification families that work on tabular data are imported from `imblearn_extra.classification.tabular.clover` and
-`imblearn_extra.classification.tabular.smote`. The text family is imported from
-`imblearn_extra.classification.text.generation`. `RegressionOverSampler` works on any data type, so it is imported from
-`imblearn_extra.regression` directly.
+classification families that work on tabular data are imported from `imblearn_extra.classification.tabular.clover`,
+`imblearn_extra.classification.tabular.smote`, `imblearn_extra.classification.tabular.generative`,
+`imblearn_extra.classification.tabular.curation`, and `imblearn_extra.classification.tabular.llm`. The text family is
+imported from `imblearn_extra.classification.text.generation`.
+`RegressionOverSampler` works on any data type, so it is imported from `imblearn_extra.regression` directly.
 
 ## Migrating from earlier versions
 
@@ -458,6 +467,58 @@ them, such as one that also cleans the data, is rejected. Strict thresholds disc
 Borderline-SMOTE exists to create, and curation can undo the recall that oversampling adds as well as the precision it
 costs, so the thresholds are worth tuning together with the oversampler.
 
+## LLM tabular oversampling
+
+With a handful of minority rows, an interpolating oversampler has little to interpolate between. An LLM that has read
+about the domain can write plausible new rows instead. `LLMTabularOverSampler` implements EPIC[^16]. Each prompt
+holds `n_sets` sets of real rows written as CSV. A set is the header, with the class as the first column, followed by
+`n_examples_per_class` rows of every class grouped by class, with no row twice in a prompt, and the prompt ends with
+the header alone. The model continues the pattern with rows of every class, which EPIC found to capture the features of
+each class better than asking for one class. The values of each categorical column, the class included, are written as
+distinct random tokens of three uppercase letters and digits, so that a value such as `yes` in two columns does not
+read as the same thing. Numeric values are written with the decimals of their column.
+
+The LLM is reached only through the `llm` callable, which takes a prompt and a number of responses and returns a list
+of strings, as for `PromptGenerator`. A round is one call. Every line of the response is parsed and validated, and a
+row is kept when it has every column, its numbers lie within the observed range of their column widened by
+`range_tolerance` times the range on each side, its integers are integral, its tokens are known, and its class still
+needs rows:
+
+```python
+>>> import pandas as pd
+>>> from imblearn_extra.classification.tabular.llm import LLMTabularOverSampler
+>>> member = pd.Categorical(['yes', 'no', 'no', 'yes', 'no', 'yes'])
+>>> X = pd.DataFrame({'age': [25, 32, 47, 51, 38, 62], 'member': member})
+>>> y = pd.Series([0, 0, 0, 0, 1, 1], name='churn')
+>>> def llm(prompt, n_samples):
+...     rows = [line for line in prompt.splitlines()[1:] if not line.startswith('class')]
+...     return ['\n'.join(rows)]
+>>> sampler = LLMTabularOverSampler(llm, n_sets=1, n_examples_per_class=2, random_state=0)
+>>> X_resampled, y_resampled = sampler.fit_resample(X, y)
+>>> print(sorted(Counter(y_resampled.tolist()).items()))
+[(0, 4), (1, 4)]
+>>> X_resampled.dtypes.equals(X.dtypes)
+True
+```
+
+The fake `llm` above copies the rows of the prompt, which a real model does not. The output has the type and dtypes of
+the input, and arrays get the column names `x0`, `x1`, and so on. Input with missing values is rejected. Each round is
+recorded in `history_`, with every dropped line and the reason it was dropped, and the tokens in `tokens_`. The
+`template` has the single field `{examples}` and defaults to it, which is EPIC's prompt without instructions. A chat
+model may need a sentence before the rows asking it to continue them and to return only CSV rows.
+
+With a `validation_size`, a share of the real rows of each oversampled class is held out of every prompt, and after
+each round a class-balanced gradient boosting model, trained on the other real rows and the rows kept so far, scores
+the prompt by its recall on them. With a `prompt_optimizer` too, such as `TextualGradientOptimizer`, the prompt is
+rewritten from that feedback for at most `n_iterations` rounds, and the best-scoring prompt is kept, as in the text
+section below. The rows of every prompt are sent to the provider of the model, so the privacy cost of the text section
+applies here too.
+
+In a benchmark with 20 minority rows of two of EPIC's datasets and Claude Haiku, EPIC had the highest balanced accuracy
+on Income, 0.726 against 0.680 for random oversampling and 0.657 for SMOTENC, and was level with random oversampling on
+Sick. Its minority F1 was lower than theirs, since its rows raise recall at a cost in precision, so tune the decision
+threshold of the classifier after it. Each run took 19 calls for 280 rows.
+
 ## Text oversampling
 
 Interpolating feature vectors does not produce new texts. `TextOverSampler` instead takes the raw texts and asks a
@@ -705,3 +766,6 @@ wraps.
 [^15]: [M. Yuksekgonul, F. Bianchi, J. Boen, S. Liu, P. Lu, Z. Huang, C. Guestrin, J. Zou, "Optimizing generative AI by
     backpropagating language model feedback", Nature, vol. 639, pp. 609-616,
     2025.](https://www.nature.com/articles/s41586-025-08661-4)  
+[^16]: [J. Kim, T. Kim, J. Choo, "EPIC: Effective prompting for imbalanced-class data synthesis in tabular data
+    classification via large language models", Advances in Neural Information Processing Systems, vol. 37,
+    2024.](https://proceedings.neurips.cc/paper_files/paper/2024/hash/37f2f382b1e1f1e887d610e7ea047086-Abstract.html)  

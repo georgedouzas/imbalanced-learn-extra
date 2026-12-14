@@ -1,0 +1,49 @@
+dataset,seed,method,classifier,balanced_accuracy,minority_f1,synthetic,n_calls
+Sick,0,No oversampling,Gradient boosting,0.8755,0.8216216216216217,0,0
+Sick,0,No oversampling,Logistic regression,0.70775,0.5592105263157895,0,0
+Sick,0,Random oversampling,Gradient boosting,0.90225,0.8489583333333334,280,0
+Sick,0,Random oversampling,Logistic regression,0.859,0.6845637583892618,280,0
+Sick,0,SMOTENC,Gradient boosting,0.89375,0.8131313131313131,280,0
+Sick,0,SMOTENC,Logistic regression,0.8105,0.656641604010025,280,0
+Sick,0,EPIC,Gradient boosting,0.87725,0.6325757575757576,280,19
+Sick,0,EPIC,Logistic regression,0.8454999999999999,0.4892703862660944,280,19
+Sick,1,No oversampling,Gradient boosting,0.79175,0.6798866855524079,0,0
+Sick,1,No oversampling,Logistic regression,0.66525,0.4738675958188153,0,0
+Sick,1,Random oversampling,Gradient boosting,0.8552500000000001,0.7754010695187166,280,0
+Sick,1,Random oversampling,Logistic regression,0.88375,0.6010362694300518,280,0
+Sick,1,SMOTENC,Gradient boosting,0.88175,0.785,280,0
+Sick,1,SMOTENC,Logistic regression,0.8175,0.5957446808510638,280,0
+Sick,1,EPIC,Gradient boosting,0.869,0.6403162055335968,280,19
+Sick,1,EPIC,Logistic regression,0.88875,0.5625965996908809,280,19
+Sick,2,No oversampling,Gradient boosting,0.8932500000000001,0.8457446808510638,0,0
+Sick,2,No oversampling,Logistic regression,0.7362500000000001,0.617363344051447,0,0
+Sick,2,Random oversampling,Gradient boosting,0.90325,0.8388746803069054,280,0
+Sick,2,Random oversampling,Logistic regression,0.8955,0.734065934065934,280,0
+Sick,2,SMOTENC,Gradient boosting,0.8414999999999999,0.7324675324675325,280,0
+Sick,2,SMOTENC,Logistic regression,0.85575,0.6770601336302895,280,0
+Sick,2,EPIC,Gradient boosting,0.88225,0.7025862068965517,280,19
+Sick,2,EPIC,Logistic regression,0.8745,0.564935064935065,280,19
+Income,0,No oversampling,Gradient boosting,0.581,0.26148409893992935,0,0
+Income,0,No oversampling,Logistic regression,0.6232500000000001,0.3588039867109635,0,0
+Income,0,Random oversampling,Gradient boosting,0.6325,0.37662337662337664,280,0
+Income,0,Random oversampling,Logistic regression,0.70175,0.38733705772811916,280,0
+Income,0,SMOTENC,Gradient boosting,0.63075,0.3560830860534125,280,0
+Income,0,SMOTENC,Logistic regression,0.6657500000000001,0.37850467289719625,280,0
+Income,0,EPIC,Gradient boosting,0.7175,0.3573487031700288,280,19
+Income,0,EPIC,Logistic regression,0.7625,0.3833116036505867,280,19
+Income,1,No oversampling,Gradient boosting,0.5465,0.171875,0,0
+Income,1,No oversampling,Logistic regression,0.62075,0.37453183520599254,0,0
+Income,1,Random oversampling,Gradient boosting,0.62225,0.36054421768707484,280,0
+Income,1,Random oversampling,Logistic regression,0.73,0.42201834862385323,280,0
+Income,1,SMOTENC,Gradient boosting,0.642,0.3687150837988827,280,0
+Income,1,SMOTENC,Logistic regression,0.70275,0.4197002141327623,280,0
+Income,1,EPIC,Gradient boosting,0.654,0.2812089356110381,280,19
+Income,1,EPIC,Logistic regression,0.72125,0.32207207207207206,280,19
+Income,2,No oversampling,Gradient boosting,0.57325,0.23972602739726026,0,0
+Income,2,No oversampling,Logistic regression,0.5815,0.27419354838709675,0,0
+Income,2,Random oversampling,Gradient boosting,0.61575,0.33125,280,0
+Income,2,Random oversampling,Logistic regression,0.7765,0.47183098591549294,280,0
+Income,2,SMOTENC,Gradient boosting,0.63425,0.3715170278637771,280,0
+Income,2,SMOTENC,Logistic regression,0.6685,0.42735042735042733,280,0
+Income,2,EPIC,Gradient boosting,0.72975,0.3477157360406091,280,19
+Income,2,EPIC,Logistic regression,0.7735000000000001,0.38224414303329224,280,19

@@ -70,6 +70,10 @@ categorical features.
 - Curated oversampling with `CuratedOverSampler`, which keeps only the synthetic samples of any oversampler that an
   estimator trained on the real data assigns to their class confidently, after Curated LLM.
 
+- LLM tabular oversampling with `LLMTabularOverSampler`, which prompts a caller-supplied LLM with class-balanced rows
+  written as CSV, with categorical values mapped to unique tokens, and keeps the generated rows that pass a schema
+  validation, after EPIC.
+
 - Regression oversampling with `RegressionOverSampler`, which converts any oversampler into one that oversamples the rare
   values of a continuous target.
 

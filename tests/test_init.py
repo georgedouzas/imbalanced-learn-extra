@@ -9,6 +9,7 @@ FAMILIES = [
     'imblearn_extra.classification.tabular.smote',
     'imblearn_extra.classification.tabular.generative',
     'imblearn_extra.classification.tabular.curation',
+    'imblearn_extra.classification.tabular.llm',
     'imblearn_extra.classification.text.generation',
 ]
 REMOVED_PATHS = [

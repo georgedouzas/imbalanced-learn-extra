@@ -223,7 +223,8 @@ class GeometricSMOTE(BaseOverSampler):
             Whether the continuous features of the synthetic samples stay within the values of the data. When `True`,
             a feature keeps the value that the two parents of the sample share, if they share one, and is clipped to
             the range of the feature in the data, so that tree models cannot tell synthetic samples apart by values no
-            real sample has. When `False`, the samples follow the hypersphere geometry of the paper unchanged.
+            real sample has. When `False`, the samples follow the hypersphere geometry of the paper unchanged. On
+            benchmark data, the restriction tends to raise balanced accuracy and can lower F1, so it is worth tuning.
 
     Attributes:
         n_features_in_ : int

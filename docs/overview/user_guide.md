@@ -325,6 +325,13 @@ hypersphere of the default `deformation_factor=0` still moves the samples off th
 `deformation_factor` close to 1 flattens the hypersphere towards the line between the parents, as in SMOTE, and is
 worth tuning on such data.
 
+Removing the artifact does not make held-out scores better across the board. In a nested cross-validation on 16
+benchmark datasets of imbalanced-learn, with an inner search over the parameters of Geometric SMOTE and of the
+classifier on F1, the restricted samples raised the balanced accuracy for logistic regression, k-nearest neighbors,
+random forest, and gradient boosting, significantly for random forest. They lowered the F1 score for k-nearest
+neighbors, significantly, and for gradient boosting, and left the ROC AUC about the same. Tune `restrict_to_data` with the
+other parameters when the metric matters.
+
 ### Compatibility
 
 The API of `imblearn_extra` is fully compatible with [imbalanced-learn]. In particular, `ClusterOverSampler` without

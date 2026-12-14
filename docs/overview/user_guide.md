@@ -526,6 +526,49 @@ embedder that places unseen texts by meaning, such as a sentence-embedding model
 >>> sampler = TextOverSampler(PromptGenerator(llm), embedder, filters=filters, random_state=0)
 ```
 
+### Prompt optimization
+
+Texts written from a fixed prompt help a classifier less than real texts do, and more so for subjective tasks[^14], so
+the prompt of each class can be optimized against its real data. With `validation_size`, the sampler holds out that
+share of the real texts of each class to oversample, which never reach the generator. After each round it retrains a
+proxy classifier, the classifier of the first `FidelityFilter` or a balanced logistic regression, on the other real
+texts and the texts accepted in the round, and sends the generator a feedback with the recall of the class on its
+held-out texts, the held-out texts it missed, the rejected candidates with the filter that rejected each, and the
+acceptance and diversity of the round. The feedback of every round is in `feedback_`.
+
+`PromptGenerator` uses the feedback when it has a `prompt_optimizer`, an object whose `step(prompt, feedback)` returns
+a new prompt. `TextualGradientOptimizer` implements the textual gradient descent of TextGrad[^15] on a caller-supplied
+`llm`: one call critiques the prompt from the feedback, and a second rewrites it from the critique, keeping the fields
+of the template. The optimizer always rewrites the best-scoring prompt so far, for at most `n_iterations` rounds, and
+the best-scoring prompt writes the rounds after that. While steps remain, each round writes one batch, so that each
+prompt is scored on a round of its own. Every prompt and its score are in `history_`, and the chosen prompt in
+`prompt_`:
+
+```python
+>>> from imblearn_extra import TextualGradientOptimizer
+>>> def critic(prompt, n_samples):
+...     if 'Do not write the new prompt' in prompt:
+...         return ['Ask for short reviews.']
+...     return ['Write {n_samples} short reviews of the class {label}, like:\n{examples}']
+>>> optimizer = TextualGradientOptimizer(critic)
+>>> generator = PromptGenerator(llm, batch_size=1, prompt_optimizer=optimizer, n_iterations=1)
+>>> sampler = TextOverSampler(generator, embedder, filters=[], validation_size=0.5, random_state=0)
+>>> texts_resampled, labels_resampled = sampler.fit_resample(texts, labels)
+>>> len(sampler.generators_[0].history_)
+2
+```
+
+The split happens inside `fit_resample`, so in a cross-validated pipeline the held-out texts come from the training
+folds only. Calling `fit_resample` on the whole data set before splitting it leaks them. Holding out texts leaves fewer
+examples for the prompt, so leave `validation_size` unset for a class with fewer than about ten texts. Each step of
+`TextualGradientOptimizer` costs two calls of its own `llm`, which `max_calls` does not count, at most `n_iterations`
+steps per class. Its `llm` must return each response whole, not one text per line.
+
+Optimization needs enough held-out texts for the recall to rank prompts. In a benchmark with 15 minority texts, on
+the SMS Spam Collection and two newsgroups of 20 Newsgroups with Claude Haiku, the recall on 4 held-out texts moved in
+steps of 0.25, and the optimized prompt did not beat the fixed prompt. Use it for classes with a few dozen real texts
+or more.
+
 ### Cost, reproducibility, and privacy
 
 Each round costs one LLM call per batch. `max_calls` caps the calls of a fitted `PromptGenerator`, so each class has
@@ -656,3 +699,9 @@ wraps.
 [^13]: [N. Seedat, N. Huynh, B. van Breugel, M. van der Schaar, "Curated LLM: Synergy of LLMs and data curation for
     tabular augmentation in low-data regimes", Proceedings of the 41st International Conference on Machine Learning,
     PMLR 235, pp. 44060-44092, 2024.](https://proceedings.mlr.press/v235/seedat24a.html)  
+[^14]: [Z. Li, H. Zhu, Z. Lu, M. Yin, "Synthetic data generation with large language models for text classification:
+    potential and limitations", Proceedings of the 2023 Conference on Empirical Methods in Natural Language Processing,
+    pp. 10443-10461, 2023.](https://aclanthology.org/2023.emnlp-main.647)  
+[^15]: [M. Yuksekgonul, F. Bianchi, J. Boen, S. Liu, P. Lu, Z. Huang, C. Guestrin, J. Zou, "Optimizing generative AI by
+    backpropagating language model feedback", Nature, vol. 639, pp. 609-616,
+    2025.](https://www.nature.com/articles/s41586-025-08661-4)  

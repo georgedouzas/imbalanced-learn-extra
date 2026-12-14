@@ -18,3 +18,7 @@ class UnsupportedEstimatorError(TypeError):
 
 class NonAppendingSamplerError(ValueError):
     """A wrapped sampler changed or removed original samples, instead of appending synthetic ones after them."""
+
+
+class MissingMethodError(TypeError):
+    """A caller-supplied object lacks a method that the component calls, named in the message."""

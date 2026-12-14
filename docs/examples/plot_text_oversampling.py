@@ -17,6 +17,7 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegression
 from sklearn.model_selection import StratifiedKFold, cross_val_score
 
+from imblearn_extra import TextualGradientOptimizer
 from imblearn_extra.classification.text.generation import PromptGenerator, TextOverSampler
 
 RANDOM_STATE = 0
@@ -113,6 +114,38 @@ print('\n'.join(texts_resampled[len(TEXTS) :]))
 
 history = pd.DataFrame(sampler.history_)
 print(history.groupby(['round', 'accepted', 'reason'], dropna=False).size().to_string())
+
+# %%
+# ## Prompt optimization
+#
+# With `validation_size`, the sampler holds out real reviews of each class from the generator and, after each round,
+# sends the generator a feedback with the recall of the class on them by a proxy classifier. `PromptGenerator` passes
+# it to its `prompt_optimizer`, which rewrites the best prompt so far. `TextualGradientOptimizer` asks its own `llm`
+# for a critique of the prompt and then for the rewritten prompt. The critic below stands in for that model, and
+# returns each response whole. With two held-out reviews and a TF-IDF proxy, the scores here show only the mechanics,
+# the prompts tried and the score of each; on real data the recall separates the prompts.
+
+
+def critic(prompt, n_samples):
+    """Critique the prompt, or rewrite it to ask for short reviews."""
+    if 'Do not write the new prompt' in prompt:
+        return ['The held-out reviews are short and plain, so ask for short reviews.']
+    return ['Write {n_samples} short reviews of the class {label}, in the style of these:\n{examples}']
+
+
+generator = PromptGenerator(
+    llm,
+    batch_size=2,
+    prompt_optimizer=TextualGradientOptimizer(critic),
+    n_iterations=2,
+)
+sampler = TextOverSampler(generator, embedder, validation_size=0.3, random_state=RANDOM_STATE)
+texts_resampled, labels_resampled = sampler.fit_resample(TEXTS, LABELS)
+fitted = sampler.generators_[0]
+history = pd.DataFrame(fitted.history_)
+history['prompt'] = history['prompt'].str.split('\n').str[0]
+print(history.to_string())
+print(f'\nChosen prompt:\n{fitted.prompt_}')
 
 # %%
 # ## Use in a pipeline

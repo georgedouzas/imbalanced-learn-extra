@@ -1,4 +1,10 @@
-## ADDED Requirements
+# prompt-optimization Specification
+
+## Purpose
+
+TBD - created by archiving change add-prompt-optimization. Update Purpose after archive.
+
+## Requirements
 
 ### Requirement: Prompt optimization against the real data
 
@@ -27,12 +33,14 @@ raise a named error naming the missing method when `prompt_optimizer` has no `st
 - **WHEN** a fake optimizer that appends a fixed instruction to the prompt is passed
 - **THEN** the next round's prompts carry that instruction
 
-### Requirement: TextGrad adapter
+### Requirement: Textual gradient optimizer
 
-`TextGradPromptOptimizer` SHALL take a TextGrad engine the caller builds, SHALL turn the feedback into a textual loss,
-and SHALL import TextGrad lazily, raising a named error that names the `textgrad` extra when it is not installed.
+`TextualGradientOptimizer` SHALL take a caller-supplied `llm`, SHALL ask it for a critique of the prompt from the
+feedback, the textual gradient, and SHALL ask it for a rewritten prompt from the critique that keeps the template
+fields, returning the rewritten prompt from `step`.
 
-#### Scenario: Missing extra
+#### Scenario: Critique then rewrite
 
-- **WHEN** `TextGradPromptOptimizer` is used without the `textgrad` extra installed
-- **THEN** a named error tells the caller to install `imbalanced-learn-extra[textgrad]`
+- **WHEN** `step` runs with a recording fake LLM
+- **THEN** the first call holds the prompt and the feedback, the second holds the prompt and the critique, and the
+  returned prompt is the response of the second call

@@ -35,11 +35,24 @@ adds only what optimization needs on top of the shared loop.
 - Each optimization step starts from the best-scoring prompt so far, not the last one, and after `n_iterations` steps
   the prompt of the class stays fixed.
 - Texts accepted in earlier rounds are kept whatever prompt wrote them, since they passed the filters.
-- The optimizer interface and `TextGradPromptOptimizer` are shared by the text and the tabular samplers, so they live
+- The optimizer interface and `TextualGradientOptimizer` are shared by the text and the tabular samplers, so they live
   in the top-level `_prompt_optimization.py` and are re-exported from `imblearn_extra`.
-- `TextGradPromptOptimizer` wraps a TextGrad engine the caller builds. The prompt is a TextGrad variable, the loss is a
-  textual critique built from the feedback, and the step is TextGrad's optimizer step. GEPA is a possible second
-  adapter behind its own extra.
+- `TextualGradientOptimizer` implements TextGrad's textual gradient descent on the caller's `llm`, without TextGrad.
+  One call turns the feedback into a critique of the prompt, the textual gradient, and a second call rewrites the
+  prompt from the critique, the step. Both ask the model to keep the template fields, and `PromptGenerator` discards a
+  returned prompt whose fields do not format, so a malformed step costs a round, not a crash. GEPA is a possible second
+  optimizer on the same interface.
+- The missing `step` of an optimizer raises `MissingMethodError`, a `TypeError` that names the method, shared with the
+  generator check of `GenerativeOverSampler`.
+- The feedback is built when `validation_size` is set and the generator has `_refine`. Without a validation split
+  there is no loss, so no feedback.
+
+## Measured Results
+
+The benchmark in `benchmark/results.md` found no gain from optimization on two text datasets with 15 minority
+texts. The recall on 4 held-out texts is too coarse to rank prompts, and two rewrites changed the output format, so
+the rewrite instruction now asks to keep it. The user guide presents optimization as an option for classes with
+enough real texts to hold out a few dozen.
 
 ## Risks / Trade-offs
 
@@ -47,4 +60,5 @@ adds only what optimization needs on top of the shared loop.
   validation split and the novelty filter limit it.
 - Holding out validation texts leaves fewer seed texts for classes that are already small. The documentation gives a
   minimum class size below which `validation_size` should stay unset.
-- Each optimization step costs LLM calls of its own. They count against the `max_calls` budget of the class's generator.
+- Each optimization step costs LLM calls of its own, two for `TextualGradientOptimizer`. They are bounded by
+  `n_iterations` per class, and are not counted against `max_calls`, since a custom optimizer may call another model.

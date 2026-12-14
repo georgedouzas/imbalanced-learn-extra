@@ -4,7 +4,7 @@ import pytest
 from sklearn.exceptions import NotFittedError
 from sklearn.utils.estimator_checks import parametrize_with_checks
 
-from imblearn_extra import CallBudgetExhaustedError
+from imblearn_extra import CallBudgetExhaustedError, MissingMethodError
 from imblearn_extra.classification.text.generation import DEFAULT_TEMPLATE, PromptGenerator
 
 POSITIVE = ['good movie', 'great film', 'nice plot']
@@ -12,6 +12,10 @@ NEGATIVE = ['bad movie', 'awful film']
 POSITIVE_LABELS = [1] * len(POSITIVE)
 NEGATIVE_LABELS = [0] * len(NEGATIVE)
 TEMPLATE = 'Class {label}, {n_samples} texts like:\n{examples}'
+OPTIMIZED_TEMPLATES = ['First {label}, {n_samples}:\n{examples}', 'Second {label}, {n_samples}:\n{examples}']
+MALFORMED_TEMPLATE = 'Write texts of {label} with {unknown}'
+FEEDBACK = {'misclassified': [], 'rejected': [], 'n_candidates': 1, 'n_accepted': 1, 'diversity': 0.0}
+SCORES = [0.5, 0.8, 0.3]
 
 
 class LLM:
@@ -30,6 +34,28 @@ class LLM:
     def __repr__(self):
         """Return a repr without an address, so the test ids match across workers."""
         return f'LLM(n_returned={self.n_returned})'
+
+
+class SequenceOptimizer:
+    """Return the given templates in turn and count the steps."""
+
+    def __init__(self, templates=tuple(OPTIMIZED_TEMPLATES)):
+        self.templates = templates
+        self.prompts = []
+
+    def step(self, prompt, feedback):
+        """Record the prompt and return the next template."""
+        self.prompts.append(prompt)
+        return self.templates[(len(self.prompts) - 1) % len(self.templates)]
+
+    def __repr__(self):
+        """Return a repr without an address, so the test ids match across workers."""
+        return 'SequenceOptimizer()'
+
+
+def _refine(generator, score):
+    """Send the generator a feedback with the given score."""
+    generator._refine({**FEEDBACK, 'recall': score})
 
 
 def test_default_template():
@@ -89,6 +115,62 @@ def test_sample_before_fit():
     """Test that sampling before fitting raises."""
     with pytest.raises(NotFittedError):
         PromptGenerator(LLM()).sample()
+
+
+def test_best_prompt_kept():
+    """Test that the best-scoring prompt is kept, not the last one, and writes the rounds after the steps."""
+    llm = LLM()
+    generator = PromptGenerator(llm, template=TEMPLATE, prompt_optimizer=SequenceOptimizer(), n_iterations=2)
+    generator.fit(NEGATIVE, NEGATIVE_LABELS)
+    for score in SCORES:
+        _refine(generator, score)
+    assert [entry['prompt'] for entry in generator.history_] == [TEMPLATE, *OPTIMIZED_TEMPLATES]
+    assert [entry['score'] for entry in generator.history_] == SCORES
+    assert generator.prompt_ == OPTIMIZED_TEMPLATES[0]
+    generator.sample(1)
+    assert llm.prompts[-1].startswith('First 0, 1:')
+
+
+def test_optimizer_starts_from_best_prompt():
+    """Test that each step rewrites the best-scoring prompt so far."""
+    optimizer = SequenceOptimizer()
+    generator = PromptGenerator(LLM(), template=TEMPLATE, prompt_optimizer=optimizer, n_iterations=3)
+    generator.fit(NEGATIVE, NEGATIVE_LABELS)
+    for score in SCORES:
+        _refine(generator, score)
+    assert optimizer.prompts == [TEMPLATE, OPTIMIZED_TEMPLATES[0], OPTIMIZED_TEMPLATES[0]]
+
+
+def test_steps_bounded_by_n_iterations():
+    """Test that the optimizer is not called after `n_iterations` steps."""
+    optimizer = SequenceOptimizer()
+    generator = PromptGenerator(LLM(), prompt_optimizer=optimizer, n_iterations=1).fit(NEGATIVE, NEGATIVE_LABELS)
+    for score in SCORES:
+        _refine(generator, score)
+    assert len(optimizer.prompts) == 1
+
+
+def test_malformed_prompt_discarded():
+    """Test that a returned prompt whose fields do not format is recorded without a score and not used."""
+    optimizer = SequenceOptimizer(templates=(MALFORMED_TEMPLATE,))
+    generator = PromptGenerator(LLM(), template=TEMPLATE, prompt_optimizer=optimizer).fit(NEGATIVE, NEGATIVE_LABELS)
+    _refine(generator, SCORES[0])
+    assert generator.history_[-1] == {'prompt': MALFORMED_TEMPLATE, 'score': None}
+    assert generator._template == TEMPLATE
+
+
+def test_scores_without_optimizer():
+    """Test that a generator without an optimizer records the scores and keeps its template."""
+    generator = PromptGenerator(LLM(), template=TEMPLATE).fit(NEGATIVE, NEGATIVE_LABELS)
+    _refine(generator, SCORES[0])
+    assert generator.history_ == [{'prompt': TEMPLATE, 'score': SCORES[0]}]
+    assert generator.prompt_ == TEMPLATE
+
+
+def test_optimizer_without_step():
+    """Test that an optimizer without `step` raises an error naming the method."""
+    with pytest.raises(MissingMethodError, match='`step`'):
+        PromptGenerator(LLM(), prompt_optimizer=object()).fit(NEGATIVE, NEGATIVE_LABELS)
 
 
 @parametrize_with_checks([PromptGenerator(LLM(), random_state=0)])

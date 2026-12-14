@@ -15,6 +15,7 @@ from sklearn.utils.estimator_checks import parametrize_with_checks
 
 from imblearn_extra import InvalidOutputError
 from imblearn_extra.classification.text.generation import (
+    BaseFilter,
     FidelityFilter,
     NoveltyFilter,
     PromptGenerator,
@@ -54,6 +55,10 @@ NEUTRAL = ['fine movie', 'okay film']
 TEXTS = POSITIVE + NEGATIVE
 LABELS = [1] * len(POSITIVE) + [0] * len(NEGATIVE)
 N_MISSING = len(POSITIVE) - len(NEGATIVE)
+VALIDATION_SIZE = 0.3
+INSTRUCTION = ' Use short sentences.'
+N_ITERATIONS = 2
+N_ROUNDS = 5
 VOCABULARY = ['good', 'great', 'nice', 'bad', 'awful', 'poor', 'movie', 'film', 'plot', 'acting', 'music', 'story']
 
 
@@ -110,6 +115,46 @@ class WordCounts:
     def __repr__(self):
         """Return a repr without an address, so the test ids match across workers."""
         return 'WordCounts()'
+
+
+class RefiningGenerator(FixedGenerator):
+    """Return the same reviews on every call and record the feedback it receives."""
+
+    def fit(self, X, y):
+        """Store the real reviews and reset the feedback."""
+        self.texts_ = list(X)
+        self.feedback_ = []
+        return super().fit(X, y)
+
+    def _refine(self, feedback):
+        """Record the feedback."""
+        self.feedback_.append(feedback)
+
+
+class AppendingOptimizer:
+    """Append an instruction to the prompt and count the steps."""
+
+    def __init__(self):
+        self.n_steps = 0
+
+    def step(self, prompt, feedback):
+        """Return the prompt with the instruction."""
+        self.n_steps += 1
+        return prompt + INSTRUCTION
+
+    def __repr__(self):
+        """Return a repr without an address, so the test ids match across workers."""
+        return 'AppendingOptimizer()'
+
+
+class RejectAll(BaseFilter):
+    """Reject every candidate."""
+
+    def _fit(self, X, y):
+        return self
+
+    def _predict(self, X):
+        return np.zeros(len(X), dtype=bool)
 
 
 def test_minority_class_brought_to_strategy():
@@ -243,6 +288,105 @@ def test_reproducible_with_random_state():
         for _ in range(2)
     ]
     assert outputs[0] == outputs[1]
+
+
+def test_validation_texts_never_reach_the_model():
+    """Test that no prompt shows a held-out real text."""
+    generator = PromptGenerator(LLM(word='bad'), n_seed_examples=10)
+    sampler = TextOverSampler(generator, WordCounts(), filters=[], validation_size=VALIDATION_SIZE, random_state=0)
+    sampler.fit_resample(TEXTS, LABELS)
+    held_out = [TEXTS[index] for index in sampler.validation_indices_[0]]
+    prompts = sampler.generators_[0].llm.prompts
+    assert held_out
+    assert prompts
+    assert not any(f'- {text}' in prompt for text in held_out for prompt in prompts)
+    assert sampler.generators_[0].texts_.size == len(NEGATIVE) - len(held_out)
+
+
+def test_rejections_reach_the_generator():
+    """Test that the feedback of a round lists a verbatim copy with the novelty filter as its reason."""
+    sampler = TextOverSampler(
+        RefiningGenerator(reviews=['bad movie']),
+        WordCounts(),
+        filters=[NoveltyFilter()],
+        max_rounds=1,
+        validation_size=VALIDATION_SIZE,
+        random_state=0,
+    )
+    with pytest.warns(UserWarning, match='not met'):
+        sampler.fit_resample(TEXTS, LABELS)
+    feedback = sampler.generators_[0].feedback_[0]
+    assert feedback['rejected'] == [('bad movie', 'NoveltyFilter')]
+    assert feedback['n_candidates'] == 1
+    assert feedback['n_accepted'] == 0
+    assert 0 <= feedback['recall'] <= 1
+    assert sampler.feedback_[0] == [feedback]
+
+
+def test_generators_without_refine_get_no_feedback():
+    """Test that a generator without `_refine` runs with a validation split and gets no feedback."""
+    generator = FixedGenerator(reviews=[f'awful {word}' for word in ['story', 'music', 'acting', 'plot', 'film']])
+    sampler = TextOverSampler(generator, WordCounts(), filters=[], validation_size=VALIDATION_SIZE, random_state=0)
+    _, labels = sampler.fit_resample(TEXTS, LABELS)
+    assert Counter(labels) == {0: len(POSITIVE), 1: len(POSITIVE)}
+    assert sampler.feedback_ == {}
+
+
+def test_no_feedback_without_validation():
+    """Test that a refining generator gets no feedback without a validation split."""
+    sampler = TextOverSampler(RefiningGenerator(reviews=['bad movie']), WordCounts(), max_rounds=1, random_state=0)
+    with pytest.warns(UserWarning, match='not met'):
+        sampler.fit_resample(TEXTS, LABELS)
+    assert sampler.generators_[0].feedback_ == []
+    assert sampler.validation_indices_ == {}
+
+
+def test_optimization_stops_after_its_steps():
+    """Test that the optimizer runs `n_iterations` steps per class and the prompt stays fixed afterwards."""
+    generator = PromptGenerator(LLM(word='bad'), prompt_optimizer=AppendingOptimizer(), n_iterations=N_ITERATIONS)
+    sampler = TextOverSampler(
+        generator,
+        WordCounts(),
+        filters=[RejectAll()],
+        max_rounds=N_ROUNDS,
+        validation_size=VALIDATION_SIZE,
+        random_state=0,
+    )
+    with pytest.warns(UserWarning, match=f'{N_ROUNDS} rounds were run'):
+        sampler.fit_resample(TEXTS, LABELS)
+    fitted = sampler.generators_[0]
+    assert fitted.prompt_optimizer.n_steps == N_ITERATIONS
+    assert len(fitted.history_) == N_ROUNDS
+    assert len(sampler.feedback_[0]) == N_ROUNDS
+
+
+def test_optimized_prompt_writes_the_next_round():
+    """Test that the prompt returned by the optimizer writes the next round."""
+    generator = PromptGenerator(LLM(word='bad'), prompt_optimizer=AppendingOptimizer(), n_iterations=1)
+    sampler = TextOverSampler(
+        generator,
+        WordCounts(),
+        filters=[RejectAll()],
+        max_rounds=2,
+        validation_size=VALIDATION_SIZE,
+        random_state=0,
+    )
+    with pytest.warns(UserWarning, match='2 rounds were run'):
+        sampler.fit_resample(TEXTS, LABELS)
+    prompts = sampler.generators_[0].llm.prompts
+    assert not prompts[0].endswith(INSTRUCTION)
+    assert prompts[-1].endswith(INSTRUCTION)
+
+
+def test_one_batch_per_round_while_optimizing():
+    """Test that each round writes one batch while optimization steps remain, and the rest afterwards."""
+    generator = PromptGenerator(LLM(word='bad'), batch_size=1, prompt_optimizer=AppendingOptimizer(), n_iterations=2)
+    sampler = TextOverSampler(generator, WordCounts(), filters=[], validation_size=VALIDATION_SIZE, random_state=0)
+    _, labels = sampler.fit_resample(TEXTS, LABELS)
+    assert Counter(labels) == {0: len(POSITIVE), 1: len(POSITIVE)}
+    rounds = Counter(entry['round'] for entry in sampler.history_)
+    assert [rounds[round_] for round_ in range(N_ITERATIONS)] == [1] * N_ITERATIONS
+    assert rounds[N_ITERATIONS] == N_MISSING - N_ITERATIONS
 
 
 def test_wrong_embedder_output():

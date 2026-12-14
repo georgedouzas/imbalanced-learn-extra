@@ -23,8 +23,9 @@ useful to any generator with settings worth tuning, so the sampler builds it onc
   rejected them, and acceptance and diversity statistics.
 - `PromptGenerator` gains `prompt_optimizer` and `n_iterations`. Its `_refine` asks the optimizer for a better prompt for
   its class, starting from the best-scoring prompt so far, and later rounds use the best-scoring prompt.
-- Add the prompt optimizer interface and `TextGradPromptOptimizer`, the TextGrad adapter, behind the optional extra
-  `textgrad`.
+- Add the prompt optimizer interface and `TextualGradientOptimizer`, a native implementation of TextGrad's textual
+  gradient descent on the caller's `llm`. TextGrad itself is not a dependency: its package is at 0.1.8, without a
+  release since March 2025, and pulls in several LLM clients, so its code is a source of ideas only.
 
 ## Capabilities
 
@@ -39,9 +40,9 @@ useful to any generator with settings worth tuning, so the sampler builds it onc
 ## Impact
 
 - Depends on `add-text-oversampling` for `TextOverSampler`, `PromptGenerator`, and the shared runtime.
-- New optional extra `textgrad` for the adapter. The default install gains no dependency.
-- The optimizer interface and `TextGradPromptOptimizer` live in the top-level private module
+- No new dependency and no optional extra.
+- The optimizer interface and `TextualGradientOptimizer` live in the top-level private module
   `src/imblearn_extra/_prompt_optimization.py` and are re-exported from `imblearn_extra`, since
   `add-llm-tabular-oversampler` reuses them and one data type does not import another. The `_refine` of
   `PromptGenerator` stays in `imblearn_extra.classification.text.generation`.
-- Tests use fakes and recorded TextGrad responses, without network access.
+- Tests use fake LLMs and fake optimizers, without network access.

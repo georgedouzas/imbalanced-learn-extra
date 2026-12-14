@@ -1,0 +1,130 @@
+dataset,seed,method,balanced_accuracy,minority_f1,synthetic,scores,prompt
+SMS Spam Collection,0,Fixed prompt,0.894,0.8333333333333334,285,[],"Write {n_samples} new texts of the class ""{label}"". Each text must read like the examples below without copying any of them, and the texts must differ from each other.
+
+Examples:
+{examples}"
+SMS Spam Collection,0,"Fixed prompt, held-out split",0.894,0.8333333333333334,285,[0.5],"Write {n_samples} new texts of the class ""{label}"". Each text must read like the examples below without copying any of them, and the texts must differ from each other.
+
+Examples:
+{examples}"
+SMS Spam Collection,0,Optimized prompt,0.8374999999999999,0.75,285,"[0.5, 0.75, 0.5, 0.75]","Write {n_samples} new texts of the class ""{label}"". Each text must read like the examples below without copying any of them. The texts must differ from each other in wording and in sub-genre.
+
+Spread the texts across these sub-genres, with no single sub-genre making up more than a third of the set:
+- Premium-rate chat or contact solicitations, written with low explicitness.
+- Prize or claim notices.
+- Subscription and service-notice messages.
+- Promotional blasts.
+
+About 40% of the texts should carry the traits the classifier currently misses. Use these traits in different combinations:
+- Premium-rate style numbers, using fictional placeholders such as 0870 000 0000 or 090 000 0000.
+- Per-minute pricing, such as ""£1.50/min"".
+- Operator boilerplate, such as a fictional PO Box and company name.
+- A call to action, such as ""Txt X to..."" or ""call now"".
+- Txtspeak or abbreviations, such as ""u"", ""n"", ""4"" and ""msgs"".
+- Occasional deliberate misspellings or leetspeak.
+
+Write short SMS-length messages, usually under 160 characters. Vary the register: some all-caps, some lowercase, some with mixed punctuation. Use only fictional placeholders for phone numbers, addresses, brands and names. Keep solicitation-style messages to their structure and slang, and do not write sexual or explicit content.
+
+Examples:
+{examples}"
+SMS Spam Collection,1,Fixed prompt,0.8855,0.797979797979798,285,[],"Write {n_samples} new texts of the class ""{label}"". Each text must read like the examples below without copying any of them, and the texts must differ from each other.
+
+Examples:
+{examples}"
+SMS Spam Collection,1,"Fixed prompt, held-out split",0.9135,0.8527918781725888,285,[0.75],"Write {n_samples} new texts of the class ""{label}"". Each text must read like the examples below without copying any of them, and the texts must differ from each other.
+
+Examples:
+{examples}"
+SMS Spam Collection,1,Optimized prompt,0.844,0.7692307692307693,285,"[0.5, 0.5, 0.0, 0.5]","Write {n_samples} new texts of the class ""{label}"". Each text must read like the examples below without copying any of them, and the texts must differ from each other.
+
+Examples:
+{examples}"
+SMS Spam Collection,2,Fixed prompt,0.8765000000000001,0.7938144329896907,285,[],"Write {n_samples} new texts of the class ""{label}"". Each text must read like the examples below without copying any of them, and the texts must differ from each other.
+
+Examples:
+{examples}"
+SMS Spam Collection,2,"Fixed prompt, held-out split",0.872,0.7916666666666666,285,[0.25],"Write {n_samples} new texts of the class ""{label}"". Each text must read like the examples below without copying any of them, and the texts must differ from each other.
+
+Examples:
+{examples}"
+SMS Spam Collection,2,Optimized prompt,0.897,0.8223350253807107,285,"[0.25, 0.25, 0.5, 0.5]","Write {n_samples} new texts of the class ""{label}"". Each text must read as a genuine member of this class and must not copy any of the examples below.
+
+Before writing, settle what defines the class. Every text should carry at least one of these defining cues:
+- a prize, award, or ""you've been selected"" framing
+- a premium-rate number, short code, or ""text STOP to opt out"" line
+- a ""reply or call now"" call to action
+- a claim code, reference number, or redemption detail
+
+Spread the texts across these sub-types, in roughly equal shares:
+- prize and award messages
+- subscription, ringtone, or content offers
+- phone-upgrade or contract promotions
+- conversational lures that open with small talk and then steer toward an offer
+
+Vary the wording, length, casing, and structure of each text, but keep the defining cues. Write like real SMS traffic: short, informal, with the abbreviations and loose spelling seen in the examples. Use realistic currency symbols, amounts, phone numbers, and carrier or brand references where they fit. Do not use a placeholder or a clearly fake number.
+
+Do not repeat a sub-type's opening phrase, sign-off, or claim-code format across texts.
+
+Examples:
+{examples}
+
+Return only the {n_samples} texts, one per line, with no numbering, labels, or commentary."
+"20 Newsgroups, autos vs medicine",0,Fixed prompt,0.6195999999999999,0.37410071942446044,285,[],"Write {n_samples} new texts of the class ""{label}"". Each text must read like the examples below without copying any of them, and the texts must differ from each other.
+
+Examples:
+{examples}"
+"20 Newsgroups, autos vs medicine",0,"Fixed prompt, held-out split",0.627,0.39416058394160586,285,[0.25],"Write {n_samples} new texts of the class ""{label}"". Each text must read like the examples below without copying any of them, and the texts must differ from each other.
+
+Examples:
+{examples}"
+"20 Newsgroups, autos vs medicine",0,Optimized prompt,0.6262000000000001,0.391304347826087,285,"[0.25, 0.25, 0.25, 0.25]","Write {n_samples} new texts of the class ""{label}"". Each text must read like the examples below without copying any of them, and the texts must differ from each other.
+
+Examples:
+{examples}"
+"20 Newsgroups, autos vs medicine",1,Fixed prompt,0.6538,0.4489795918367347,285,[],"Write {n_samples} new texts of the class ""{label}"". Each text must read like the examples below without copying any of them, and the texts must differ from each other.
+
+Examples:
+{examples}"
+"20 Newsgroups, autos vs medicine",1,"Fixed prompt, held-out split",0.5796,0.2748091603053435,285,[0.5],"Write {n_samples} new texts of the class ""{label}"". Each text must read like the examples below without copying any of them, and the texts must differ from each other.
+
+Examples:
+{examples}"
+"20 Newsgroups, autos vs medicine",1,Optimized prompt,0.526,0.14285714285714285,285,"[0.0, 0.5, 0.25, 0.5]","Write {n_samples} new posts in the class ""{label}"". The source is newsgroup or forum discussion, so each post should read like a real message pulled from a thread, not like an essay or article. Cover the kinds of claims, complaints, questions, and replies that appear in that class.
+
+Real posts in this source have these surface features. Use several of them across the set:
+- Some quote earlier messages with leading ""> "" or "": "" lines, then respond below the quote.
+- Some reply to an author who is not shown, such as ""you say that..."" or ""re your point about..."", instead of introducing the topic from scratch.
+- Some end with a sign-off, a first name, or a short signature line.
+- Some have hard line breaks around 70 characters, occasionally mid-sentence.
+- Include casual asides, sarcasm, personal experience, a question followed by an opinion, and occasional typos or sloppy punctuation.
+
+Vary the form across the set. Include one-line replies, short rebuttals of two to four sentences, and long anecdote-driven posts of several paragraphs. Give each post a distinct stance and situation, and do not reuse one across posts. Diversity should come from different viewpoints and circumstances, not from rewording the same idea.
+
+Output rules: write only the posts, separated by a line containing only ""---"". No headings, labels, numbering, preamble, or commentary.
+
+Use the examples below only to match register and format. Do not copy their wording, names, or specific details.
+
+Examples:
+{examples}"
+"20 Newsgroups, autos vs medicine",2,Fixed prompt,0.5804,0.27692307692307694,285,[],"Write {n_samples} new texts of the class ""{label}"". Each text must read like the examples below without copying any of them, and the texts must differ from each other.
+
+Examples:
+{examples}"
+"20 Newsgroups, autos vs medicine",2,"Fixed prompt, held-out split",0.5651999999999999,0.23333333333333334,285,[0.5],"Write {n_samples} new texts of the class ""{label}"". Each text must read like the examples below without copying any of them, and the texts must differ from each other.
+
+Examples:
+{examples}"
+"20 Newsgroups, autos vs medicine",2,Optimized prompt,0.6418,0.43609022556390975,285,"[0.0, 0.0, 0.0, 0.5]","Write {n_samples} new texts of the class ""{label}"". Each one must be a standalone post in that register, read like the examples below, and not copy any of them or repeat the others.
+
+The class is replies posted inside an ongoing online discussion thread, in the style of 1990s Usenet newsgroups, that argue about a health or science claim. Typical moves include reacting to an earlier post, rebutting a study or statistic, citing a personal anecdote, asking rhetorical questions, sneering or apologizing, and closing with lines like ""has anyone else heard..."".
+
+Write in the first person, conversationally and opinionatedly. Use informal punctuation: dashes, parenthetical asides, long run-on sentences, emphasis in capitals, and occasional typos are all acceptable. Do not write polished, encyclopedic, or neutral prose.
+
+Make each text a paragraph of several sentences, sometimes long. Do not write one-liners.
+
+Vary the stance (for or against the claim), the topic, the opening move (apology, rebuttal, anecdote, sarcasm, question), and the tone across the texts, while keeping every text in the register above.
+
+Examples of the class:
+{examples}
+
+Return the texts as a numbered list, one text per item, with no commentary."

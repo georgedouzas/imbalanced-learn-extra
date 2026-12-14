@@ -20,6 +20,20 @@ from sklearn.utils.validation import check_is_fitted, validate_data
 from ...._types import BoolArray, FloatArray, IntArray, TargetLike
 
 
+def proxy_classifier(classifier: BaseEstimator | None = None) -> BaseEstimator:
+    """Return the proxy classifier that tells a class from the others, a balanced logistic regression by default.
+
+    Args:
+        classifier:
+            The classifier. If `None`, a logistic regression with balanced class weights.
+
+    Returns:
+        An unfitted clone of the classifier.
+    """
+    default = LogisticRegression(max_iter=1000, class_weight='balanced')
+    return clone(default if classifier is None else classifier)
+
+
 class BaseFilter(BaseEstimator, metaclass=ABCMeta):
     """The base class of the filters of `TextOverSampler`.
 
@@ -98,11 +112,10 @@ class FidelityFilter(BaseFilter):
         self.threshold = threshold
 
     def _fit(self: Self, X: FloatArray, y: BoolArray) -> Self:
-        default = LogisticRegression(max_iter=1000, class_weight='balanced')
-        classifier = default if self.classifier is None else self.classifier
+        classifier = proxy_classifier(self.classifier)
         if np.unique(y).size < 2:  # noqa: PLR2004
             classifier = DummyClassifier()
-        self.classifier_ = clone(classifier).fit(X, y)
+        self.classifier_ = classifier.fit(X, y)
         return self
 
     def _predict(self: Self, X: FloatArray) -> BoolArray:

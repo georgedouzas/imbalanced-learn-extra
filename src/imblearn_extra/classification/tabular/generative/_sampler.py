@@ -19,7 +19,7 @@ from sklearn.utils import Tags, check_random_state
 from sklearn.utils._param_validation import HasMethods, Interval
 
 from ...._types import Array, BoolArray, FeatureArray, FloatArray, Generator, IntArray, RandomStateLike
-from ....errors import InvalidOutputError
+from ....errors import InvalidOutputError, MissingMethodError
 from ....utils import DANGER_SHARE, seed_unseeded, share_of_other_classes
 from ._generators import AdversarialRandomForest
 
@@ -33,7 +33,7 @@ def _check_generator(generator: Generator) -> None:
     for method in GENERATOR_METHODS:
         if not callable(getattr(generator, method, None)):
             error_msg = f'The generator {generator!r} has no `{method}` method, so it cannot generate samples.'
-            raise TypeError(error_msg)
+            raise MissingMethodError(error_msg)
 
 
 def _is_conditional(generator: Generator) -> bool:

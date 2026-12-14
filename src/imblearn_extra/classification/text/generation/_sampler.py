@@ -5,7 +5,7 @@
 
 import warnings
 from collections.abc import Hashable
-from numbers import Integral
+from numbers import Integral, Real
 from typing import Any, ClassVar, Self
 
 import numpy as np
@@ -16,10 +16,10 @@ from sklearn.base import BaseEstimator, clone
 from sklearn.utils import Tags, check_consistent_length, check_random_state
 from sklearn.utils._param_validation import HasMethods, Interval
 
-from ...._types import Array, Embedder, FloatArray, ObjectArray, RandomStateLike, TargetLike
+from ...._types import Array, BoolArray, Embedder, FloatArray, IntArray, ObjectArray, RandomStateLike, TargetLike
 from ....errors import CallBudgetExhaustedError
 from ....utils import check_strings, seed_unseeded
-from ._filters import BaseFilter, NoveltyFilter
+from ._filters import BaseFilter, FidelityFilter, NoveltyFilter, proxy_classifier
 from ._texts import check_texts, embed
 
 
@@ -53,6 +53,15 @@ class TextOverSampler(BaseOverSampler):
         max_rounds:
             The largest number of times the generator is asked for the texts still missing per class.
 
+        validation_size:
+            The share of the real texts of each class to oversample held out from its generator. When set, and the
+            generator has the private `_refine` of `PromptGenerator`, the sampler sends it the feedback of each round:
+            the recall of the class on its held-out texts by a proxy classifier, the classifier of the first
+            `FidelityFilter` or a balanced logistic regression, retrained on the other real texts and the texts
+            accepted in the round, the held-out texts it missed, the rejected candidates with the filter that
+            rejected each, and the acceptance and diversity of the round. The split happens inside `fit_resample`, so
+            it does not leak in a cross-validated pipeline. If `None`, every real text reaches the generator.
+
         random_state:
             Control the randomization of the algorithm. It seeds the generators when their own `random_state` is
             `None`.
@@ -71,6 +80,12 @@ class TextOverSampler(BaseOverSampler):
 
         filters_ (dict):
             The fitted clones of the filters for each oversampled class.
+
+        validation_indices_ (dict):
+            The indices of the held-out real texts of each class to oversample, empty without `validation_size`.
+
+        feedback_ (dict):
+            The feedback of each round per class, as sent to the generator.
 
         history_ (list):
             One dict per evaluated candidate, with its `text`, `class`, `round`, whether it was `accepted`, and the
@@ -98,6 +113,7 @@ class TextOverSampler(BaseOverSampler):
         'embedder': [callable],
         'filters': [list, None],
         'max_rounds': [Interval(Integral, 1, None, closed='left')],
+        'validation_size': [Interval(Real, 0, 1, closed='neither'), None],
     }
 
     def __init__(
@@ -107,6 +123,7 @@ class TextOverSampler(BaseOverSampler):
         filters: list[BaseFilter] | None = None,
         sampling_strategy: dict[int, int] | str | float = 'auto',
         max_rounds: int = 10,
+        validation_size: float | None = None,
         random_state: RandomStateLike = None,
     ) -> None:
         super().__init__(sampling_strategy=sampling_strategy)
@@ -114,6 +131,7 @@ class TextOverSampler(BaseOverSampler):
         self.embedder = embedder
         self.filters = filters
         self.max_rounds = max_rounds
+        self.validation_size = validation_size
         self.random_state = random_state
 
     def __sklearn_tags__(self: Self) -> Tags:
@@ -165,19 +183,86 @@ class TextOverSampler(BaseOverSampler):
             if not n_missing or target_class in self._exhausted:
                 continue
             generator = self.generators_[target_class]
+            self._ran.add(target_class)
+            n_requested = n_missing
+            if target_class in self.validation_indices_ and hasattr(generator, '_round_size'):
+                n_requested = generator._round_size(n_missing)
             try:
-                candidates = check_strings(generator, generator.sample(n_missing))
+                candidates = check_strings(generator, generator.sample(n_requested))
             except CallBudgetExhaustedError:
                 self._exhausted.add(target_class)
                 continue
             self._filter(candidates, target_class, round_)
+
+    def _split(self: Self, y: Array, random_state: np.random.RandomState) -> BoolArray:
+        """Hold out real texts of each class to oversample, and return which texts are held out."""
+        self.validation_indices_: dict[Any, IntArray] = {}
+        held_out = np.zeros(y.size, dtype=bool)
+        if self.validation_size is None:
+            return held_out
+        for label in self._missing:
+            indices = np.flatnonzero(y == label)
+            n_held_out = min(indices.size - 1, max(1, round(self.validation_size * indices.size)))
+            if n_held_out < 1:
+                continue
+            chosen = np.sort(random_state.permutation(indices)[:n_held_out])
+            self.validation_indices_[label] = chosen
+            held_out[chosen] = True
+        return held_out
+
+    def _proxy(self: Self) -> BaseEstimator:
+        """Return the proxy classifier of the feedback, the classifier of the first fidelity filter by default."""
+        filters = [] if self.filters is None else self.filters
+        fidelity = next((filter_ for filter_ in filters if isinstance(filter_, FidelityFilter)), None)
+        return proxy_classifier(None if fidelity is None else fidelity.classifier)
+
+    def _feedback(self: Self, label: Hashable, round_: int) -> dict[str, Any]:
+        """Return the feedback of a round for a class, from its held-out texts and the decisions of the filters."""
+        records = [entry for entry in self.history_ if entry['round'] == round_ and entry['class'] == label]
+        accepted = [entry['text'] for entry in records if entry['accepted']]
+        kept = ~self._held_out
+        X_train = self._embeddings[kept]
+        y_train = self._y[kept] == label
+        if accepted:
+            accepted_embeddings = embed(self.embedder, accepted)
+            X_train = np.vstack([X_train, accepted_embeddings])
+            y_train = np.concatenate([y_train, np.ones(len(accepted), dtype=bool)])
+        indices = self.validation_indices_[label]
+        predicted = np.asarray(self._proxy().fit(X_train, y_train).predict(self._embeddings[indices]), dtype=bool)
+        diversity = 0.0
+        if len(accepted) > 1:
+            normalized = accepted_embeddings / np.linalg.norm(accepted_embeddings, axis=1, keepdims=True).clip(1e-12)
+            similarities = normalized @ normalized.T
+            diversity = float(1 - similarities[np.triu_indices(len(accepted), k=1)].mean())
+        return {
+            'class': label,
+            'round': round_,
+            'recall': float(predicted.mean()),
+            'misclassified': [str(text) for text in self._X[indices][~predicted]],
+            'rejected': [(entry['text'], entry['reason']) for entry in records if not entry['accepted']],
+            'n_candidates': len(records),
+            'n_accepted': len(accepted),
+            'diversity': diversity,
+        }
+
+    def _send_feedback(self: Self, round_: int) -> None:
+        """Send the feedback of the round to the generators that refine, when texts are held out."""
+        for label in self._ran:
+            generator = self.generators_[label]
+            if not hasattr(generator, '_refine') or label not in self.validation_indices_:
+                continue
+            feedback = self._feedback(label, round_)
+            self.feedback_.setdefault(label, []).append(feedback)
+            generator._refine(feedback)
 
     def _generate(self: Self) -> str | None:
         """Run the rounds, and return why they stopped before the strategy was met, or `None`."""
         for round_ in range(self.max_rounds):
             if all(not n_missing or label in self._exhausted for label, n_missing in self._missing.items()):
                 break
+            self._ran: set[Any] = set()
             self._run_round(round_)
+            self._send_feedback(round_)
         if not any(self._missing.values()):
             return None
         if any(self._missing[label] for label in self._exhausted):
@@ -193,12 +278,16 @@ class TextOverSampler(BaseOverSampler):
         embeddings = embed(self.embedder, X)
         filters = [NoveltyFilter()] if self.filters is None else self.filters
         self._missing = {label: n for label, n in self.sampling_strategy_.items() if n > 0}
+        self._held_out = self._split(y, random_state)
+        self._X, self._y, self._embeddings = X, y, embeddings
+        self.feedback_: dict[Any, list[dict[str, Any]]] = {}
         self.generators_ = {}
         self.filters_ = {}
         for label in self._missing:
             is_class = y == label
+            seen = is_class & ~self._held_out
             generator = seed_unseeded(clone(self.generator), random_state)
-            self.generators_[label] = generator.fit(X[is_class], y[is_class])
+            self.generators_[label] = generator.fit(X[seen], y[seen])
             self.filters_[label] = [clone(filter_).fit(embeddings, is_class) for filter_ in filters]
         self.history_: list[dict[str, Any]] = []
         self._accepted: dict[Any, list[str]] = {label: [] for label in self._missing}

@@ -40,3 +40,9 @@ class Generator(Protocol):
 
     fit: Callable[..., Any]
     sample: Callable[..., Any]
+
+
+class PromptOptimizer(Protocol):
+    """A prompt optimizer, whose `step(prompt, feedback)` returns a new prompt."""
+
+    step: Callable[..., str]

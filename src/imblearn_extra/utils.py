@@ -5,9 +5,13 @@
 
 import numpy as np
 from joblib import Memory
+from sklearn.neighbors import NearestNeighbors
+from sklearn.utils import _safe_indexing
 
-from ._types import LLM, EstimatorT
+from ._types import LLM, Array, EstimatorT, FeatureArray, FloatArray, IntArray
 from .errors import CallBudgetExhaustedError, InvalidOutputError
+
+DANGER_SHARE = 0.5
 
 
 def _call(llm: LLM, prompt: str, n_samples: int, request: int) -> list[str]:
@@ -40,6 +44,41 @@ def check_strings(producer: object, values: object) -> list[str]:
         return values
     error_msg = f'{producer!r} must return a list of strings. Got an object of type {type(values).__name__} instead.'
     raise InvalidOutputError(error_msg)
+
+
+def share_of_other_classes(nn: NearestNeighbors, X: FeatureArray, y: Array, indices: IntArray) -> FloatArray:
+    """Return the share of the nearest neighbors of each selected sample that belong to another class.
+
+    The neighbors are searched among all samples, and the sample itself is not counted as its own neighbor. A sample
+    is in danger, as in Borderline-SMOTE, when the share is at least `DANGER_SHARE` and below one.
+
+    Args:
+        nn:
+            The nearest neighbors estimator, whose `n_neighbors` counts the sample itself.
+
+        X:
+            The input data.
+
+        y:
+            The class labels.
+
+        indices:
+            The indices of the samples whose neighbors are checked.
+
+    Returns:
+        The share of the neighbors of each selected sample whose class differs from the class of the sample.
+
+    Examples:
+        >>> import numpy as np
+        >>> from sklearn.neighbors import NearestNeighbors
+        >>> from imblearn_extra.utils import share_of_other_classes
+        >>> X = np.array([[0.0], [1.0], [2.0], [10.0]])
+        >>> y = np.array([0, 0, 1, 1])
+        >>> share_of_other_classes(NearestNeighbors(n_neighbors=3), X, y, np.array([0, 2])).tolist()
+        [0.5, 1.0]
+    """
+    neighbors = nn.fit(X).kneighbors(_safe_indexing(X, indices), return_distance=False)[:, 1:]
+    return (y[neighbors] != y[indices][:, None]).mean(axis=1)
 
 
 def seed_unseeded(estimator: EstimatorT, random_state: np.random.RandomState) -> EstimatorT:

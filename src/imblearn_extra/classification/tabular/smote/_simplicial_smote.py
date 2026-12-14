@@ -17,8 +17,8 @@ from sklearn.utils import Tags, _safe_indexing, check_random_state
 from sklearn.utils._param_validation import HasMethods, Interval
 
 from ...._types import Array, FeatureArray, FloatArray, IntArray, RandomStateLike
+from ....utils import DANGER_SHARE, share_of_other_classes
 
-DANGER_SHARE = 0.5
 NEIGHBORS_CONSTRAINT = [Interval(Integral, 1, None, closed='left'), HasMethods(['kneighbors', 'kneighbors_graph'])]
 
 
@@ -147,18 +147,6 @@ def _sample_simplices(
     barycentric = sparse.csr_array((weights, (rows, columns)), shape=(n_samples, X.shape[0]))
     points = barycentric @ X
     return (points.tocsr() if sparse.issparse(points) else np.asarray(points)), drawn
-
-
-def _neighbors_from_other_classes(
-    nn: NearestNeighbors,
-    X: FeatureArray,
-    y: Array,
-    class_indices: IntArray,
-    class_label: object,
-) -> FloatArray:
-    """Return the share of the nearest neighbors of each sample of the class that belong to another class."""
-    neighbors = nn.fit(X).kneighbors(_safe_indexing(X, class_indices), return_distance=False)[:, 1:]
-    return (y[neighbors] != class_label).mean(axis=1)
 
 
 class _BaseSimplicialSMOTE(BaseOverSampler):
@@ -388,7 +376,7 @@ class SimplicialBorderlineSMOTE(_BaseSimplicialSMOTE):
     ) -> tuple[list[tuple[int, ...]], FloatArray | None]:
         """Return the simplices with a vertex in danger, equally likely."""
         self.nn_m_ = check_neighbors_object('m_neighbors', self.m_neighbors, additional_neighbor=1)
-        other = _neighbors_from_other_classes(self.nn_m_, X, y, class_indices, class_label)
+        other = share_of_other_classes(self.nn_m_, X, y, class_indices)
         in_danger = (other >= DANGER_SHARE) & (other < 1)
         self.in_danger_[class_label] = class_indices[in_danger]
         return [simplex for simplex in simplices if in_danger[list(simplex)].any()], None
@@ -482,7 +470,7 @@ class SimplicialADASYN(_BaseSimplicialSMOTE):
     ) -> tuple[list[tuple[int, ...]], FloatArray | None]:
         """Return every simplex, with probability proportional to the mean difficulty of its vertices."""
         self.nn_ = check_neighbors_object('n_neighbors', self.n_neighbors, additional_neighbor=1)
-        difficulty = _neighbors_from_other_classes(self.nn_, X, y, class_indices, class_label)
+        difficulty = share_of_other_classes(self.nn_, X, y, class_indices)
         self.difficulty_[class_label] = difficulty
         if not difficulty.any():
             error_msg = 'No neighbor of the samples of the class belongs to another class, so no sample is difficult.'

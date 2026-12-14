@@ -6,8 +6,9 @@ ForestFlow, or Forest-Diffusion (Jolicoeur-Martineau, Fatras, Kachman, AISTATS 2
 <https://proceedings.mlr.press/v238/jolicoeur-martineau24a.html>), and adversarial random forests (Watson, Blesch,
 Kapar, Wright, AISTATS 2023, PMLR 206:5357–5375, <https://arxiv.org/abs/2205.09435>). D'souza, M, and Sarawagi (AAAI
 2025, <https://arxiv.org/abs/2412.15657>) showed that relabeling the region where the classes overlap as a third class
-before fitting a generator improves its minority samples across generators. The generators exist as packages, but none
-is usable as an imbalanced-learn sampler, and none applies the overlap class. Earlier, Douzas and Bacao (Expert Systems
+before fitting a generator improves its minority samples across generators. Their reference packages, ForestDiffusion and
+arfpy, are young: arfpy 0.1.1 fails on NumPy 2.4, with the fix unreleased, and ForestDiffusion pulls in XGBoost,
+LightGBM, and CatBoost. None is usable as an imbalanced-learn sampler, and none applies the overlap class. Earlier, Douzas and Bacao (Expert Systems
 with Applications 91, 464–471, 2018, <https://doi.org/10.1016/j.eswa.2017.09.030>) used a conditional generative
 adversarial network (cGAN), conditioned on the class label, as an oversampler. On 12 UCI datasets with undersampled
 variants and 10 simulated ones, it beat random oversampling, SMOTE, Borderline-SMOTE, ADASYN, and Cluster-SMOTE with
@@ -25,7 +26,8 @@ logistic regression, SVM, nearest neighbors, decision trees, and gradient boosti
 - Add the option `overlap_class`, which marks minority and majority samples whose nearest neighbors are mostly of
   another class as an overlap class, fits the generators with that class, and drops the overlap samples from the
   output.
-- Add adapters for ForestFlow and adversarial random forests behind the optional extras `forest-diffusion` and `arf`.
+- Add `ForestFlow` and `AdversarialRandomForest`, native implementations of both generators on scikit-learn, written
+  from the papers with ideas from the reference packages, which are not dependencies.
 - Add a distance-to-closest-record check that rejects synthetic rows closer to a real row than a threshold, against
   memorization.
 
@@ -41,7 +43,7 @@ logistic regression, SVM, nearest neighbors, decision trees, and gradient boosti
 ## Impact
 
 - New family `src/imblearn_extra/classification/tabular/generative/`. Depends on `restructure-by-data-type` for the layout.
-- Two optional extras. The default install gains no dependency, since `ConditionalGAN` needs only NumPy.
+- No new dependency and no optional extra: the three generators need only NumPy, SciPy, and scikit-learn.
 - The README and the user guide cite the cGAN paper.
 - Registers its estimators in the estimator-check harness that `comply-with-estimator-checks` adds, so they pass
   the scikit-learn and imbalanced-learn checks from the start.

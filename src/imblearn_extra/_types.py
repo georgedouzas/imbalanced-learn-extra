@@ -8,7 +8,7 @@ named after it.
 # License: MIT
 
 from collections.abc import Callable, Sequence
-from typing import Any, TypeAlias, TypeVar
+from typing import Any, Protocol, TypeAlias, TypeVar
 
 import numpy as np
 import numpy.typing as npt
@@ -29,6 +29,14 @@ IntraDistribution: TypeAlias = dict[ClusterClass, float]
 InterDistribution: TypeAlias = dict[tuple[ClusterClass, ClusterClass], float]
 Density: TypeAlias = dict[ClusterClass, float]
 EstimatorT = TypeVar('EstimatorT', bound=BaseEstimator)
+
 LLM: TypeAlias = Callable[[str, int], list[str]]
 Embedder: TypeAlias = Callable[[Sequence[str]], npt.ArrayLike]
 Relevance: TypeAlias = Callable[[FloatArray], npt.ArrayLike]
+
+
+class Generator(Protocol):
+    """A generative model with `fit` and `sample`, which take a class too when the model is conditional."""
+
+    fit: Callable[..., Any]
+    sample: Callable[..., Any]

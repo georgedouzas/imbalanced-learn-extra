@@ -64,6 +64,9 @@ categorical features.
 - Simplicial SMOTE and its borderline and ADASYN variants, which generate samples inside the simplices of the minority
   neighborhood graph instead of only on its edges.
 
+- Generative oversampling with `GenerativeOverSampler`, which draws the samples of each class from a generative model,
+  with a conditional GAN, ForestFlow, and adversarial random forests, the overlap class, and a memorization check.
+
 - Regression oversampling with `RegressionOverSampler`, which converts any oversampler into one that oversamples the rare
   values of a continuous target.
 
@@ -167,6 +170,12 @@ Publications using Geometric-SMOTE:
 - Camacho, L., Douzas, G., Bacao, F. (2022). Geometric SMOTE for regression.
   Expert Systems with Applications, 193, 116387.
   <https://doi.org/10.1016/j.eswa.2021.116387>
+
+Publication of the conditional GAN oversampler:
+
+- Douzas, G., Bacao, F. (2018). Effective data generation for imbalanced learning using conditional generative
+  adversarial networks. Expert Systems with Applications, 91, 464-471.
+  <https://doi.org/10.1016/j.eswa.2017.09.030>
 
 Publication of Simplicial SMOTE:
 

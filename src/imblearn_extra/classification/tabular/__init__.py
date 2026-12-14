@@ -6,4 +6,6 @@ Each algorithm family is a subpackage with its own surface:
 `KMeansSMOTE`, `SOMO`, and `GeometricSOMO`.
 - [`smote`][imblearn_extra.classification.tabular.smote]: variations of the SMOTE data generation mechanism, with
 `GeometricSMOTE`, `SimplicialSMOTE`, `SimplicialBorderlineSMOTE`, and `SimplicialADASYN`.
+- [`generative`][imblearn_extra.classification.tabular.generative]: oversampling with generative models of the classes,
+with `GenerativeOverSampler`, `ConditionalGAN`, `ForestFlow`, and `AdversarialRandomForest`.
 """

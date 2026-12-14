@@ -7,6 +7,7 @@ import pytest
 FAMILIES = [
     'imblearn_extra.classification.tabular.clover',
     'imblearn_extra.classification.tabular.smote',
+    'imblearn_extra.classification.tabular.generative',
     'imblearn_extra.classification.text.generation',
 ]
 REMOVED_PATHS = [

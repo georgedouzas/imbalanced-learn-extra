@@ -375,6 +375,59 @@ neighbors in other classes. The number of simplices grows quickly with `k_neighb
 weights over many vertices concentrate near the center of the simplex. The samplers accept numerical data only,
 dense or sparse.
 
+## Generative oversampling
+
+SMOTE and its variants interpolate between neighbors, so their samples stay on the segments, regions, or simplices
+that the minority samples span. `GenerativeOverSampler` instead fits a generative model of each class to oversample and
+draws the synthetic samples from it. Any object with `fit` and `sample` is a generator. An unconditional one, with
+`fit(X)` and `sample(n_samples)`, is cloned and fitted per class. A conditional one, whose `sample(n_samples, y)` takes
+a class, is fitted once on all samples, with the classes encoded as integers, and asked for each class. The library
+offers three generators that need no dependency beyond scikit-learn:
+
+- `ConditionalGAN`, the conditional generative adversarial network of Douzas and Bacao[^9]. A generator and
+  a discriminator with one hidden layer each are trained against each other, both conditioned on the one-hot class.
+- `ForestFlow`, the flow-matching forest of Jolicoeur-Martineau, Fatras, and Kachman[^10]. One regressor per noise level
+  learns the velocity from noise to the data, and sampling follows it with Euler steps.
+- `AdversarialRandomForest`, the adversarial random forest of Watson, Blesch, Kapar, and Wright[^11], the default. A
+  forest is
+  trained against samples drawn from its own leaves until it cannot tell them from the real ones, and samples come
+  from a truncated normal per feature within a leaf.
+
+With `overlap_class=True`, the samples where the classes overlap become a class of their own, as D'souza, M, and
+Sarawagi[^12] propose: a sample is in the overlap when at least half, but not all, of its `k_neighbors` nearest
+neighbors belong to other classes, the danger rule of Borderline-SMOTE. A conditional generator sees the overlap as
+one more class, and an unconditional one is fitted without it, so the synthetic samples come from the region each class
+does not share. No sample of the overlap is generated, and the original samples keep their labels:
+
+```python
+>>> from imblearn_extra.classification.tabular.generative import AdversarialRandomForest, GenerativeOverSampler
+>>> X, y = make_classification(n_samples=1000, weights=[0.9, 0.1], random_state=0)
+>>> sampler = GenerativeOverSampler(AdversarialRandomForest(), overlap_class=True, random_state=0)
+>>> X_resampled, y_resampled = sampler.fit_resample(X, y)
+>>> print(sorted(Counter(y_resampled.tolist()).items()))
+[(0, 897), (1, 897)]
+```
+
+Against memorization, a synthetic sample is rejected when its distance to the closest real sample is below the
+`min_distance_quantile` quantile of the distances from each real sample of its class to its nearest other one, and is
+drawn again. The rejected samples are counted in `n_rejected_`. With the default of 0, a sample closer to a real sample
+than any two real samples of the class are to each other is rejected, and `None` turns the check off.
+
+The generators take numerical features, so categorical features are one-hot encoded before them. They need more
+samples than interpolation does: below 30 samples of a class, the sampler warns that its generator may memorize or
+collapse. The conditional GAN is unstable to train, as its paper reports, and its noise dimension, hidden units, and
+number of epochs are worth tuning. ForestFlow fits `n_t` regressors, times the number of features for a single-output
+regressor such as the default gradient boosting, on `duplicate_K` times the samples of the class, so it is the slowest.
+
+On three imbalanced-learn datasets with continuous and binary features, abalone, sick_euthyroid, and thyroid_sick, with
+logistic regression and a random forest in a 5-fold cross-validation at default parameters, the adversarial random
+forest matched SMOTENC, which treated the binary features as categorical: it had the higher balanced accuracy in four
+of the six cases. The conditional GAN had a lower balanced accuracy than SMOTENC in all six, and took about a hundred
+times longer to fit. ForestFlow, with a multi-output extra-trees regressor at 20 noise levels to keep it affordable, was
+the weakest with logistic regression. The overlap class helped in some cases and hurt in others, with no consistent
+gain. The adversarial random forest is therefore the default, and the other two generators are worth trying with tuned
+parameters.
+
 ## Text oversampling
 
 Interpolating feature vectors does not produce new texts. `TextOverSampler` instead takes the raw texts and asks a
@@ -559,3 +612,14 @@ wraps.
 [^8]: [O. Kachan, A. Savchenko, G. Gusev, "Simplicial SMOTE: Oversampling Solution to the Imbalanced Learning Problem",
     Proceedings of the 31st ACM SIGKDD Conference on Knowledge Discovery and Data Mining,
     2025.](https://doi.org/10.1145/3690624.3709268)  
+[^9]: [G. Douzas, F. Bacao, "Effective data generation for imbalanced learning using conditional generative adversarial
+    networks", Expert Systems with Applications, vol. 91, pp. 464-471, 2018.](https://doi.org/10.1016/j.eswa.2017.09.030)  
+[^10]: [A. Jolicoeur-Martineau, K. Fatras, T. Kachman, "Generating and imputing tabular data via diffusion and
+    flow-based gradient-boosted trees", Proceedings of the 27th International Conference on Artificial Intelligence and
+    Statistics, PMLR 238, pp. 1288-1296, 2024.](https://proceedings.mlr.press/v238/jolicoeur-martineau24a.html)  
+[^11]: [D. S. Watson, K. Blesch, J. Kapar, M. N. Wright, "Adversarial random forests for density estimation and
+    generative modeling", Proceedings of the 26th International Conference on Artificial Intelligence and Statistics,
+    PMLR 206, pp. 5357-5375, 2023.](https://proceedings.mlr.press/v206/watson23a.html)  
+[^12]: [A. D'souza, S. M, S. Sarawagi, "Synthetic tabular data generation for imbalanced classification: the surprising
+    effectiveness of an overlap class", Proceedings of the AAAI Conference on Artificial Intelligence,
+    2025.](https://arxiv.org/abs/2412.15657)  

@@ -30,7 +30,7 @@ categorical features.
 
 The algorithms are grouped by task, then by the type of data they oversample, and then by algorithm family. The
 classification families that work on tabular data are imported from `imblearn_extra.classification.tabular.clover` and
-`imblearn_extra.classification.tabular.smote`, and `imblearn_extra.classification.tabular.simplicial`. The text family is imported from
+`imblearn_extra.classification.tabular.smote`. The text family is imported from
 `imblearn_extra.classification.text.generation`. `RegressionOverSampler` works on any data type, so it is imported from
 `imblearn_extra.regression` directly.
 
@@ -351,7 +351,7 @@ vertices of a simplex drawn uniformly, with weights from a flat Dirichlet distri
 are edges, as in SMOTE:
 
 ```python
->>> from imblearn_extra.classification.tabular.simplicial import SimplicialSMOTE
+>>> from imblearn_extra.classification.tabular.smote import SimplicialSMOTE
 >>> X, y = make_classification(n_classes=3, weights=[0.10, 0.10, 0.80], random_state=0, n_informative=10)
 >>> sampler = SimplicialSMOTE(k_neighbors=5, max_dim=3, random_state=0)
 >>> X_resampled, y_resampled = sampler.fit_resample(X, y)

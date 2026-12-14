@@ -7,10 +7,10 @@ import pytest
 FAMILIES = [
     'imblearn_extra.classification.tabular.clover',
     'imblearn_extra.classification.tabular.smote',
-    'imblearn_extra.classification.tabular.simplicial',
     'imblearn_extra.classification.text.generation',
 ]
 REMOVED_PATHS = [
+    'imblearn_extra.classification.tabular.simplicial',
     'imblearn_extra.tabular',
     'imblearn_extra.text',
     'imblearn_extra.clover',

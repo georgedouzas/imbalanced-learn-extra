@@ -15,6 +15,33 @@ SHALL append the number of samples the strategy asks for, drawn from that clone.
 - **WHEN** the generator lacks `fit` or `sample`
 - **THEN** a named error says which method is missing
 
+#### Scenario: Conditional generator
+
+- **WHEN** the generator's `sample` takes a `y` argument
+- **THEN** the sampler fits it once with `fit(X, y)` and draws the rows of each oversampled class with `sample(n, y)`
+
+### Requirement: Conditional GAN
+
+`ConditionalGAN` SHALL be a conditional generator after Douzas and Bacao (2018): a generator and a discriminator with
+one hidden layer of ReLU units and a sigmoid output each, conditioned on the one-hot class label, trained with the
+logistic GAN losses and Adam, on features min-max scaled to [0, 1]. It SHALL need no dependency beyond the default
+install, and its `sample(n_samples, y)` SHALL return rows on the original feature scale.
+
+#### Scenario: Class-conditional samples
+
+- **WHEN** a `ConditionalGAN` is fitted on two well-separated classes and sampled for one of them
+- **THEN** the samples lie near that class and within the range of the training features
+
+#### Scenario: Reproducible training
+
+- **WHEN** two `ConditionalGAN` with the same `random_state` are fitted on the same data
+- **THEN** they return the same samples
+
+#### Scenario: Usable as an oversampler
+
+- **WHEN** `GenerativeOverSampler(ConditionalGAN())` resamples a binary or multiclass dataset
+- **THEN** each oversampled class reaches the size the sampling strategy asks for
+
 ### Requirement: Overlap class
 
 When `overlap_class=True`, the sampler SHALL label as overlap every sample whose `k_neighbors` nearest neighbors are

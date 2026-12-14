@@ -13,7 +13,7 @@ from sklearn.utils._param_validation import HasMethods, Interval
 from sklearn.utils.validation import check_memory
 
 from ...._types import LLM
-from ....utils import ask_llm, template_fields
+from ..llm import ask_llm, template_fields
 
 DEFAULT_TEMPLATE = (
     'Write one new text that blends the texts below, taking from each in proportion to its weight, so that it reads '

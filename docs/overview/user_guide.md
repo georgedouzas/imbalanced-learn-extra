@@ -609,7 +609,7 @@ prompt is scored on a round of its own. Every prompt and its score are in `histo
 `prompt_`:
 
 ```python
->>> from imblearn_extra.classification import TextualGradientOptimizer
+>>> from imblearn_extra.classification.text.llm import TextualGradientOptimizer
 >>> def critic(prompt, n_samples):
 ...     if 'Do not write the new prompt' in prompt:
 ...         return ['Ask for short reviews.']

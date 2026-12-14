@@ -7,8 +7,8 @@ from collections.abc import Sequence
 
 import numpy as np
 
-from ...._types import Embedder, FloatArray, ObjectArray
-from ....errors import InvalidOutputError
+from ..._types import Embedder, FloatArray, ObjectArray
+from ...errors import InvalidOutputError
 
 
 def check_texts(X: object) -> ObjectArray:

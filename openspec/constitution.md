@@ -226,6 +226,8 @@ to fill in as the project takes shape.
   such as `classification.tabular` and `classification.text`, and each data type holds algorithm-family subpackages,
   such as `classification.tabular.clover`, each exposing one flat surface from its `__init__`. An estimator that works
   on any data type, such as `RegressionOverSampler`, is re-exported from its task's `__init__`. A task or data-type
-  `__init__` otherwise carries its docstring only and re-exports nothing. A task MUST NOT import another task, and a
-  data type MUST NOT import another data type.
-**Version**: 3.0.0 | **Ratified**: 2021-01-01 | **Last Amended**: 2026-12-13
+  `__init__` otherwise carries its docstring only and re-exports nothing. A helper MUST sit in the lowest package that
+  holds all its users. A task MUST NOT import another task. The LLM code of every data type lives in the family
+  `classification.text.llm`, since an LLM reads and writes text, so `tabular` MAY import the public surface of `text`,
+  and `text` MUST NOT import `tabular`.
+**Version**: 3.1.0 | **Ratified**: 2021-01-01 | **Last Amended**: 2026-12-14

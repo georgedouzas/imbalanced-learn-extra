@@ -17,7 +17,7 @@ from sklearn.utils.validation import check_is_fitted
 
 from ...._types import Decoder, Embedder, RandomStateLike, TargetLike
 from ....errors import CallBudgetExhaustedError
-from ..generation._texts import check_texts, embed
+from .._texts import check_texts, embed
 from ._parents import recover_parents
 
 SEED_BOUND = np.iinfo(np.int32).max

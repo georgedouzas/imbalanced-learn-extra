@@ -17,8 +17,8 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegression
 from sklearn.model_selection import StratifiedKFold, cross_val_score
 
-from imblearn_extra.classification import TextualGradientOptimizer
 from imblearn_extra.classification.text.generation import PromptGenerator, TextOverSampler
+from imblearn_extra.classification.text.llm import TextualGradientOptimizer
 
 RANDOM_STATE = 0
 POSITIVE = [

@@ -16,7 +16,7 @@ from sklearn.utils._param_validation import HasMethods
 
 from ...._types import Array, Embedder, FloatArray, ObjectArray, RandomStateLike, TargetLike
 from ....utils import seed_unseeded
-from ..generation._texts import check_texts, embed
+from .._texts import check_texts, embed
 
 
 class EmbeddingOverSampler(BaseOverSampler):

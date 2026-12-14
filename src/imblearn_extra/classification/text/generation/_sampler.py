@@ -18,10 +18,11 @@ from sklearn.utils._param_validation import HasMethods, Interval
 
 from ...._types import Array, BoolArray, Embedder, FloatArray, IntArray, ObjectArray, RandomStateLike, TargetLike
 from ....errors import CallBudgetExhaustedError
-from ....utils import check_strings, is_conditional, seed_unseeded
+from ....utils import is_conditional, seed_unseeded
+from .._texts import check_texts, embed
+from ..llm import check_strings
 from ._filters import BaseFilter, FidelityFilter, NoveltyFilter, proxy_classifier
 from ._optimization import round_feedback
-from ._texts import check_texts, embed
 
 
 class TextOverSampler(BaseOverSampler):

@@ -10,7 +10,7 @@ import numpy as np
 from sklearn.ensemble import HistGradientBoostingClassifier
 
 from ...._types import Array, BoolArray
-from ....utils import template_fields
+from ...text.llm import template_fields
 from ._rows import csv_line
 
 PROXY_MAX_ITER = 50
@@ -121,9 +121,9 @@ def round_feedback(
             The rows kept in the round.
 
     Returns:
-        The feedback, as `format_feedback` takes it. Misclassified rows are written as CSV of their values, and
-        rejected rows as the lines the model wrote, with the reason each was dropped. The diversity is the share of
-        distinct rows among those kept.
+        The feedback, as `TextualGradientOptimizer.step` takes it. Misclassified rows are written as CSV of their
+        values, and rejected rows as the lines the model wrote, with the reason each was dropped. The diversity is the
+        share of distinct rows among those kept.
 
     Examples:
         >>> import numpy as np

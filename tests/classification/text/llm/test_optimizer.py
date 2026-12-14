@@ -1,11 +1,8 @@
-"""Test the prompt optimization module of the classification package."""
+"""Test the textual gradient optimizer."""
 
-import pytest
 from sklearn.base import clone
 
-from imblearn_extra import MissingMethodError
-from imblearn_extra.classification import TextualGradientOptimizer
-from imblearn_extra.classification._prompt_optimization import PromptOptimizationMixin, check_optimizer, format_feedback
+from imblearn_extra.classification.text.llm import TextualGradientOptimizer
 
 PROMPT = 'Write {n_samples} texts of {label}:\n{examples}'
 CRITIQUE = 'Ask for texts that mention symptoms.'
@@ -19,38 +16,6 @@ FEEDBACK = {
     'diversity': 0.4,
 }
 N_EXAMPLES = 3
-
-
-class SequenceOptimizer:
-    """Return the given prompts in turn."""
-
-    def __init__(self, prompts):
-        self.prompts = list(prompts)
-
-    def step(self, prompt, feedback):
-        """Return the next prompt."""
-        return self.prompts.pop(0)
-
-
-class Refiner(PromptOptimizationMixin):
-    """Score rounds of prompts whose template must hold `{examples}`."""
-
-    def __init__(self, prompt_optimizer, n_iterations):
-        self.prompt_optimizer = prompt_optimizer
-        self.n_iterations = n_iterations
-
-    def _check_template(self, template):
-        """Return whether the template holds `{examples}`."""
-        return '{examples}' in template
-
-    def run(self, recalls):
-        """Score one round per recall, each written by the current template."""
-        self._start_prompts('{examples}')
-        for recall in recalls:
-            record = {'prompt': self._template, 'score': None}
-            self.history_.append(record)
-            self._score_round(record, {**FEEDBACK, 'recall': recall})
-        return self
 
 
 class RecordingLLM:
@@ -91,16 +56,11 @@ def test_empty_critique_keeps_prompt():
 
 def test_examples_bounded():
     """Test that the feedback writes at most `n_examples` misclassified and rejected examples."""
-    text = format_feedback(FEEDBACK, n_examples=N_EXAMPLES)
-    assert sum(line.startswith('- missed text') for line in text.splitlines()) == N_EXAMPLES
-    assert 'Recall of the class on held-out real examples: 0.25' in text
-
-
-def test_check_optimizer():
-    """Test that an object without `step` is rejected and an optimizer passes."""
-    with pytest.raises(MissingMethodError, match='`step`'):
-        check_optimizer(object())
-    check_optimizer(TextualGradientOptimizer(RecordingLLM()))
+    llm = RecordingLLM()
+    TextualGradientOptimizer(llm, n_examples=N_EXAMPLES).step(PROMPT, FEEDBACK)
+    critique_prompt = llm.prompts[0]
+    assert sum(line.startswith('- missed text') for line in critique_prompt.splitlines()) == N_EXAMPLES
+    assert 'Recall of the class on held-out real examples: 0.25' in critique_prompt
 
 
 def test_clone():
@@ -119,29 +79,8 @@ def test_placeholders_follow_the_prompt():
 def test_rejections_carry_their_reason():
     """Test that the rejected examples are written with the reason each was rejected, whatever the data type."""
     feedback = {**FEEDBACK, 'rejected': [('K1K,140,A1B', 'value out of range in column age')]}
-    text = format_feedback(feedback)
+    llm = RecordingLLM()
+    TextualGradientOptimizer(llm).step(PROMPT, feedback)
+    text = llm.prompts[0]
     assert 'Rejected candidates, with the reason each was rejected:' in text
     assert '- K1K,140,A1B (value out of range in column age)' in text
-
-
-def test_mixin_keeps_best_and_discards_malformed():
-    """Test that the base keeps the best prompt, records a malformed one with no score, and stops after its steps."""
-    optimizer = SequenceOptimizer(['better {examples}', 'no field', 'unused {examples}'])
-    refiner = Refiner(optimizer, n_iterations=2).run([0.2, 0.6, 0.4, 0.1])
-    assert [entry['prompt'] for entry in refiner.history_] == [
-        '{examples}',
-        'better {examples}',
-        'no field',
-        'better {examples}',
-        'better {examples}',
-    ]
-    assert refiner.history_[2]['score'] is None
-    assert refiner.prompt_ == 'better {examples}'
-    assert optimizer.prompts == ['unused {examples}']
-
-
-def test_mixin_without_optimizer():
-    """Test that without an optimizer the base only scores the prompt."""
-    refiner = Refiner(None, n_iterations=3).run([0.5, 0.7])
-    assert [entry['score'] for entry in refiner.history_] == [0.5, 0.7]
-    assert refiner.prompt_ == '{examples}'

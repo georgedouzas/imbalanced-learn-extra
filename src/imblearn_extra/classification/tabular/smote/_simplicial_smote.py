@@ -17,7 +17,7 @@ from sklearn.utils import Tags, _safe_indexing, check_random_state
 from sklearn.utils._param_validation import HasMethods, Interval
 
 from ...._types import Array, FeatureArray, FloatArray, IntArray, RandomStateLike
-from ....utils import DANGER_SHARE, share_of_other_classes
+from .._neighbors import DANGER_SHARE, share_of_other_classes
 
 NEIGHBORS_CONSTRAINT = [Interval(Integral, 1, None, closed='left'), HasMethods(['kneighbors', 'kneighbors_graph'])]
 

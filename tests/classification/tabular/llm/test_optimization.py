@@ -3,13 +3,13 @@
 import numpy as np
 import pytest
 
-from imblearn_extra.classification._prompt_optimization import format_feedback
 from imblearn_extra.classification.tabular.llm._optimization import (
     check_template,
     encode,
     proxy_hits,
     round_feedback,
 )
+from imblearn_extra.classification.text.llm import TextualGradientOptimizer
 
 KINDS = ['categorical', 'float', 'categorical']
 TOKENS = [{0: 'K0K', 1: 'K1K'}, None, {'yes': 'A1B', 'no': 'C2D'}]
@@ -30,6 +30,18 @@ TRAIN = np.array(
 VALIDATION = np.array([[1, 5.2, 'yes'], [1, 0.1, 'no']], dtype=object)
 DROPPED = [('K1K,140,A1B', 'value out of range in column age')]
 ENTRY = {'n_generated': 3, 'n_kept': 2, 'dropped': DROPPED}
+
+
+class RecordingLLM:
+    """Return no critique and record the prompts."""
+
+    def __init__(self):
+        self.prompts = []
+
+    def __call__(self, prompt, n_samples):
+        """Record the prompt and return no response."""
+        self.prompts.append(prompt)
+        return []
 
 
 @pytest.mark.parametrize(
@@ -57,6 +69,8 @@ def test_rejections_carry_their_reason():
     assert feedback['recall'] == pytest.approx(0.5)
     assert feedback['misclassified'] == ['1,0.1,no']
     assert feedback['diversity'] == pytest.approx(0.5)
-    text = format_feedback(feedback)
+    llm = RecordingLLM()
+    TextualGradientOptimizer(llm).step('{examples}', feedback)
+    text = llm.prompts[0]
     assert '- K1K,140,A1B (value out of range in column age)' in text
     assert '- 1,0.1,no' in text

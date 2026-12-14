@@ -8,4 +8,6 @@ pluggable generator and kept by filters, with `PromptGenerator` and the filters 
 - [`embedding`][imblearn_extra.classification.text.embedding]: oversampling in the embedding space of a frozen encoder,
 with `EmbeddingOverSampler`, and the experimental `InterpolationGenerator` and `InterpolationPromptDecoder`, which
 decode synthetic embeddings to text for `TextOverSampler`.
+- [`llm`][imblearn_extra.classification.text.llm]: the calls to a caller-supplied LLM and the optimization of its
+prompts, with `TextualGradientOptimizer`, used by the LLM methods of every data type.
 """

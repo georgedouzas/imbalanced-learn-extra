@@ -12,6 +12,7 @@ FAMILIES = [
     'imblearn_extra.classification.tabular.llm',
     'imblearn_extra.classification.text.generation',
     'imblearn_extra.classification.text.embedding',
+    'imblearn_extra.classification.text.llm',
 ]
 REMOVED_PATHS = [
     'imblearn_extra.classification.tabular.simplicial',

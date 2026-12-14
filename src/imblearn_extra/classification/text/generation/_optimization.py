@@ -92,7 +92,7 @@ def round_feedback(
             The embeddings of the accepted candidates.
 
     Returns:
-        The feedback, as `format_feedback` takes it, with the class and the round.
+        The feedback, as `TextualGradientOptimizer.step` takes it, with the class and the round.
 
     Examples:
         >>> import numpy as np

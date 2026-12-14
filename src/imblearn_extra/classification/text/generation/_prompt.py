@@ -16,10 +16,9 @@ from sklearn.utils._param_validation import HasMethods, Interval
 from sklearn.utils.validation import check_is_fitted, check_memory
 
 from ...._types import LLM, PromptOptimizer, RandomStateLike, TargetLike
-from ....utils import ask_llm
-from ..._prompt_optimization import PromptOptimizationMixin
+from .._texts import check_texts
+from ..llm import PromptOptimizationMixin, ask_llm
 from ._optimization import check_template
-from ._texts import check_texts
 
 DEFAULT_TEMPLATE = (
     'Write {n_samples} new texts of the class "{label}". Each text must read like the examples below without copying '
@@ -67,8 +66,9 @@ class PromptGenerator(PromptOptimizationMixin, BaseEstimator):
 
         prompt_optimizer:
             An object with `step(prompt, feedback)` returning a new prompt, such as
-            [`TextualGradientOptimizer`][imblearn_extra.classification.TextualGradientOptimizer]. If `None`, the
-            prompt is fixed. A returned prompt that lacks a field of the template, or has another, is discarded.
+            [`TextualGradientOptimizer`][imblearn_extra.classification.text.llm.TextualGradientOptimizer]. If
+            `None`, the prompt is fixed. A returned prompt that lacks a field of the template, or has another, is
+            discarded.
 
         n_iterations:
             The largest number of optimization steps.

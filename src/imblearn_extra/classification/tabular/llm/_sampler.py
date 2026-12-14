@@ -17,8 +17,7 @@ from sklearn.utils.validation import check_memory, validate_data
 
 from ...._types import LLM, Array, BoolArray, FeatureLike, IntArray, PromptOptimizer, RandomStateLike, TargetLike
 from ....errors import CallBudgetExhaustedError
-from ....utils import ask_llm
-from ..._prompt_optimization import PromptOptimizationMixin
+from ...text.llm import PromptOptimizationMixin, ask_llm
 from ._optimization import check_template, proxy_hits, round_feedback
 from ._rows import RowCodec, column_kinds, make_tokens, numeric_decimals
 
@@ -86,9 +85,9 @@ class LLMTabularOverSampler(PromptOptimizationMixin, BaseOverSampler):
 
         prompt_optimizer:
             An object with `step(prompt, feedback)` returning a new prompt, such as
-            [`TextualGradientOptimizer`][imblearn_extra.classification.TextualGradientOptimizer]. It is used only with a
-            `validation_size`. If `None`, the prompt is fixed. A returned prompt without the single field
-            `{examples}` is discarded.
+            [`TextualGradientOptimizer`][imblearn_extra.classification.text.llm.TextualGradientOptimizer]. It is
+            used only with a `validation_size`. If `None`, the prompt is fixed. A returned prompt without the single
+            field `{examples}` is discarded.
 
         n_iterations:
             The largest number of optimization steps.

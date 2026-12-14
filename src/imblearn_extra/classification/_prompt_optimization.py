@@ -1,19 +1,18 @@
-"""Optimize the prompt of an LLM generator against feedback from held-out real data."""
+"""Optimize the prompt of an LLM generator of a class against feedback from held-out real data, for any data type."""
 
 # Author: Georgios Douzas <gdouzas@icloud.com>
 # License: MIT
 
 from collections.abc import Mapping
 from numbers import Integral
-from string import Formatter
 from typing import Any, ClassVar, Self
 
 from sklearn.base import BaseEstimator
 from sklearn.utils._param_validation import Interval
 
-from ._types import LLM
-from .errors import MissingMethodError
-from .utils import check_strings
+from .._types import LLM, PromptOptimizer
+from ..errors import MissingMethodError
+from ..utils import check_strings, template_fields
 
 GRADIENT_PROMPT = """You are improving a prompt that asks a language model to write new examples of a class, which are \
 added to the training data of a classifier.
@@ -45,28 +44,6 @@ Keep each of the placeholders {placeholders} exactly once, use no other curly br
 asks the answers in, and return only the new prompt, without the tags."""
 
 
-def template_fields(template: str) -> list[str]:
-    """Return the named fields of a prompt template, in order of first appearance.
-
-    Args:
-        template:
-            The prompt template.
-
-    Returns:
-        The names of its fields, or an empty list when the template does not parse.
-
-    Examples:
-        >>> from imblearn_extra._prompt_optimization import template_fields
-        >>> template_fields('Write {n_samples} texts of {label}, like {examples} and {label}.')
-        ['n_samples', 'label', 'examples']
-    """
-    try:
-        fields = [field for _, field, _, _ in Formatter().parse(template) if field]
-    except ValueError:
-        return []
-    return list(dict.fromkeys(fields))
-
-
 def check_optimizer(optimizer: object) -> None:
     """Raise when the prompt optimizer has no `step` method.
 
@@ -78,7 +55,7 @@ def check_optimizer(optimizer: object) -> None:
         MissingMethodError: If the optimizer has no `step` method.
 
     Examples:
-        >>> from imblearn_extra._prompt_optimization import check_optimizer
+        >>> from imblearn_extra.classification._prompt_optimization import check_optimizer
         >>> check_optimizer(object())
         Traceback (most recent call last):
         ...
@@ -98,8 +75,8 @@ def format_feedback(feedback: Mapping[str, Any], n_examples: int = 5) -> str:
     Args:
         feedback:
             The feedback, with the `recall` of the class on the held-out real data, the `misclassified` held-out
-            examples, the `rejected` candidates with the filter that rejected each, `n_candidates`, `n_accepted`, and
-            the `diversity` of the accepted candidates.
+            examples and the `rejected` candidates with the reason each was rejected, all rendered as strings by
+            their data type, `n_candidates`, `n_accepted`, and the `diversity` of the accepted candidates.
 
         n_examples:
             The largest number of misclassified and of rejected examples written.
@@ -108,7 +85,7 @@ def format_feedback(feedback: Mapping[str, Any], n_examples: int = 5) -> str:
         The feedback as text.
 
     Examples:
-        >>> from imblearn_extra._prompt_optimization import format_feedback
+        >>> from imblearn_extra.classification._prompt_optimization import format_feedback
         >>> feedback = {'recall': 0.5, 'misclassified': ['a text'], 'rejected': [('a copy', 'NoveltyFilter')],
         ...             'n_candidates': 4, 'n_accepted': 3, 'diversity': 0.25}
         >>> print(format_feedback(feedback))
@@ -116,7 +93,7 @@ def format_feedback(feedback: Mapping[str, Any], n_examples: int = 5) -> str:
         Accepted 3 of 4 candidates, with a diversity of 0.25.
         Held-out real examples the classifier missed:
         - a text
-        Rejected candidates, with the filter that rejected them:
+        Rejected candidates, with the reason each was rejected:
         - a copy (NoveltyFilter)
     """
     lines = [
@@ -130,7 +107,7 @@ def format_feedback(feedback: Mapping[str, Any], n_examples: int = 5) -> str:
         lines.append('Held-out real examples the classifier missed:')
         lines.extend(f'- {example}' for example in feedback['misclassified'][:n_examples])
     if feedback['rejected']:
-        lines.append('Rejected candidates, with the filter that rejected them:')
+        lines.append('Rejected candidates, with the reason each was rejected:')
         lines.extend(f'- {example} ({reason})' for example, reason in feedback['rejected'][:n_examples])
     return '\n'.join(lines)
 
@@ -159,7 +136,7 @@ class TextualGradientOptimizer(BaseEstimator):
             The critique of every step.
 
     Examples:
-        >>> from imblearn_extra import TextualGradientOptimizer
+        >>> from imblearn_extra.classification import TextualGradientOptimizer
         >>> def llm(prompt, n_samples):
         ...     if 'Do not write the new prompt' in prompt:
         ...         return ['Ask for specific texts.']
@@ -210,3 +187,54 @@ class TextualGradientOptimizer(BaseEstimator):
         for tag in ('<PROMPT>', '</PROMPT>'):
             new_prompt = new_prompt.replace(tag, '')
         return new_prompt.strip() or prompt
+
+
+class PromptOptimizationMixin:
+    """Keep the best-scoring prompt template of an LLM generator and step its prompt optimizer from it.
+
+    The generators of every data type share this flow. A subclass has the parameters `prompt_optimizer` and
+    `n_iterations`, keeps one record per scored prompt in `history_`, and implements `_check_template`, which tells
+    whether a template has the fields of its data type. After each round with feedback, the record of the prompt that
+    wrote the round is scored by the recall of the class on held-out real data, the best-scoring prompt so far becomes
+    `prompt_`, and, while steps remain, the optimizer rewrites it into the template of the next round. A rewritten
+    template that fails the check is recorded with a score of `None` and discarded.
+    """
+
+    prompt_optimizer: PromptOptimizer | None
+    n_iterations: int
+    prompt_: str
+    history_: list[dict[str, Any]]
+    _template: str
+    _n_steps: int
+
+    def _check_template(self: Self, template: str) -> bool:
+        """Return whether a template has the fields of the data type."""
+        raise NotImplementedError
+
+    def _start_prompts(self: Self, template: str) -> None:
+        """Check the optimizer, and start from the template with an empty history."""
+        if self.prompt_optimizer is not None:
+            check_optimizer(self.prompt_optimizer)
+        self.prompt_ = template
+        self._template = template
+        self.history_ = []
+        self._n_steps = 0
+
+    def _steps_remain(self: Self) -> bool:
+        """Return whether the optimizer has steps left."""
+        return self.prompt_optimizer is not None and self._n_steps < self.n_iterations
+
+    def _score_round(self: Self, record: dict[str, Any], feedback: Mapping[str, Any]) -> None:
+        """Score the record of the prompt that wrote the round, keep the best prompt, and step the optimizer."""
+        record['score'] = feedback['recall']
+        scored = [entry for entry in self.history_ if entry['score'] is not None]
+        self.prompt_ = max(scored, key=lambda entry: entry['score'])['prompt']
+        self._template = self.prompt_
+        if self.prompt_optimizer is None or not self._steps_remain():
+            return
+        self._n_steps += 1
+        candidate = self.prompt_optimizer.step(self.prompt_, feedback)
+        if isinstance(candidate, str) and self._check_template(candidate):
+            self._template = candidate
+        else:
+            self.history_.append({'prompt': candidate, 'score': None})

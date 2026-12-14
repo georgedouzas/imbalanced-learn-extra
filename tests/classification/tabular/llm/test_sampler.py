@@ -248,11 +248,12 @@ def test_optimizer_steps_and_best_prompt():
         sampler.fit_resample(FRAME, TARGET)
     assert len(optimizer.calls) == OPTIMIZER_ROUNDS
     prompts = [entry['prompt'] for entry in sampler.history_]
-    assert prompts[:3] == ['{examples}', '{examples}', ALT_TEMPLATE]
+    assert prompts[:4] == ['{examples}', 'no field', '{examples}', ALT_TEMPLATE]
+    assert sampler.history_[1] == {'prompt': 'no field', 'score': None}
     feedback = optimizer.calls[0][1]
     assert set(feedback) == {'recall', 'misclassified', 'rejected', 'n_candidates', 'n_accepted', 'diversity'}
     assert feedback['rejected'][0][1] == '1 values instead of 4'
-    best = max(sampler.history_, key=lambda entry: entry['score'])
+    best = max((entry for entry in sampler.history_ if entry['score'] is not None), key=lambda entry: entry['score'])
     assert sampler.prompt_ == best['prompt']
 
 

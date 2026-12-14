@@ -7,12 +7,19 @@ from joblib import Memory
 from sklearn.neighbors import KNeighborsClassifier
 
 from imblearn_extra import CallBudgetExhaustedError, InvalidOutputError
-from imblearn_extra.utils import ask_llm, check_strings, seed_unseeded
+from imblearn_extra.utils import ask_llm, check_strings, seed_unseeded, template_fields
 
 PROMPT = 'Write two reviews of a bad movie.'
 REVIEWS = ['a dull plot', 'a weak cast']
 WRONG_VALUES = ['a dull plot', [1, 2], ('a dull plot', 'a weak cast'), None]
 NO_CACHE = Memory(location=None, verbose=0)
+TEMPLATES = [
+    ('{examples}', ['examples']),
+    ('Write {n_samples} texts of {label}:\n{examples}', ['n_samples', 'label', 'examples']),
+    ('{label} and {label}', ['label']),
+    ('a {broken', []),
+    ('none', []),
+]
 
 
 class LLM:
@@ -89,3 +96,9 @@ def test_ask_llm_request_number_keys_the_cache(tmp_path):
     ask_llm(LLM(), PROMPT, 2, 0, memory, 0, None)
     llm = LLM(['an other review', 'and another'])
     assert ask_llm(llm, PROMPT, 2, 1, memory, 1, None) == (['an other review', 'and another'], 2)
+
+
+@pytest.mark.parametrize(('template', 'fields'), TEMPLATES)
+def test_template_fields(template, fields):
+    """Test that the fields of a template are found once each in order, and none for a template that does not parse."""
+    assert template_fields(template) == fields

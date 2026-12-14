@@ -31,8 +31,21 @@ def _categorical_dtype(dtype: object) -> bool:
     return getattr(dtype, 'kind', 'O') in CATEGORICAL_DTYPE_KINDS or str(dtype) in CATEGORICAL_DTYPE_NAMES
 
 
-def _csv_line(fields: list[str]) -> str:
-    """Write fields as one CSV line."""
+def csv_line(fields: list[str]) -> str:
+    """Write fields as one CSV line.
+
+    Args:
+        fields:
+            The fields.
+
+    Returns:
+        The CSV line, without a line terminator.
+
+    Examples:
+        >>> from imblearn_extra.classification.tabular.llm._rows import csv_line
+        >>> csv_line(['1', 'a, b'])
+        '1,"a, b"'
+    """
     buffer = io.StringIO()
     csv.writer(buffer, lineterminator='').writerow(fields)
     return buffer.getvalue()
@@ -166,7 +179,7 @@ class RowCodec:
         self.values = [
             None if mapping is None else {token: value for value, token in mapping.items()} for mapping in tokens
         ]
-        self.header = _csv_line(columns)
+        self.header = csv_line(columns)
 
     def _write_value(self, index: int, value: object) -> str:
         """Write the value of a column as its token or with the decimals of the column."""
@@ -188,7 +201,7 @@ class RowCodec:
         Returns:
             The CSV line.
         """
-        return _csv_line([self._write_value(index, value) for index, value in enumerate(row)])
+        return csv_line([self._write_value(index, value) for index, value in enumerate(row)])
 
     def _read_number(self, index: int, field: str) -> tuple[object, str | None]:
         """Read the value of a numeric column, or return the reason it is invalid."""

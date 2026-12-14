@@ -20,6 +20,7 @@ from ...._types import Array, BoolArray, Embedder, FloatArray, IntArray, ObjectA
 from ....errors import CallBudgetExhaustedError
 from ....utils import check_strings, is_conditional, seed_unseeded
 from ._filters import BaseFilter, FidelityFilter, NoveltyFilter, proxy_classifier
+from ._optimization import round_feedback
 from ._texts import check_texts, embed
 
 
@@ -231,27 +232,12 @@ class TextOverSampler(BaseOverSampler):
         kept = ~self._held_out
         X_train = self._embeddings[kept]
         y_train = self._y[kept] == label
-        if accepted:
-            accepted_embeddings = embed(self.embedder, accepted)
-            X_train = np.vstack([X_train, accepted_embeddings])
-            y_train = np.concatenate([y_train, np.ones(len(accepted), dtype=bool)])
+        accepted_embeddings = embed(self.embedder, accepted) if accepted else np.empty((0, X_train.shape[1]))
+        X_train = np.vstack([X_train, accepted_embeddings])
+        y_train = np.concatenate([y_train, np.ones(len(accepted), dtype=bool)])
         indices = self.validation_indices_[label]
         predicted = np.asarray(self._proxy().fit(X_train, y_train).predict(self._embeddings[indices]), dtype=bool)
-        diversity = 0.0
-        if len(accepted) > 1:
-            normalized = accepted_embeddings / np.linalg.norm(accepted_embeddings, axis=1, keepdims=True).clip(1e-12)
-            similarities = normalized @ normalized.T
-            diversity = float(1 - similarities[np.triu_indices(len(accepted), k=1)].mean())
-        return {
-            'class': label,
-            'round': round_,
-            'recall': float(predicted.mean()),
-            'misclassified': [str(text) for text in self._X[indices][~predicted]],
-            'rejected': [(entry['text'], entry['reason']) for entry in records if not entry['accepted']],
-            'n_candidates': len(records),
-            'n_accepted': len(accepted),
-            'diversity': diversity,
-        }
+        return round_feedback(label, round_, records, list(self._X[indices]), predicted, accepted_embeddings)
 
     def _send_feedback(self: Self, round_: int) -> None:
         """Send the feedback of the round to the generators that refine, when texts are held out."""

@@ -4,7 +4,6 @@
 # License: MIT
 
 import warnings
-from collections.abc import Mapping
 from numbers import Integral, Real
 from typing import Any, ClassVar, Self
 
@@ -12,39 +11,21 @@ import numpy as np
 from imblearn.over_sampling.base import BaseOverSampler
 from imblearn.utils import check_target_type
 from joblib import Memory
-from sklearn.ensemble import HistGradientBoostingClassifier
 from sklearn.utils import Tags, check_random_state
 from sklearn.utils._param_validation import HasMethods, Interval
 from sklearn.utils.validation import check_memory, validate_data
 
-from ...._prompt_optimization import check_optimizer, template_fields
 from ...._types import LLM, Array, BoolArray, FeatureLike, IntArray, PromptOptimizer, RandomStateLike, TargetLike
 from ....errors import CallBudgetExhaustedError
 from ....utils import ask_llm
+from ..._prompt_optimization import PromptOptimizationMixin
+from ._optimization import check_template, proxy_hits, round_feedback
 from ._rows import RowCodec, column_kinds, make_tokens, numeric_decimals
 
 DEFAULT_TEMPLATE = '{examples}'
-PROXY_MAX_ITER = 50
 
 
-def _formats(template: str) -> bool:
-    """Return whether the template has the single field `{examples}`."""
-    return template_fields(template) == ['examples']
-
-
-def _codes(X: Array, kinds: list[str], tokens: list[dict[Any, str] | None]) -> Array:
-    """Return the data as floats, with each category replaced by its index, for the proxy classifier."""
-    columns = []
-    for column, kind, mapping in zip(X.T, kinds, tokens, strict=True):
-        if kind == 'categorical' and mapping is not None:
-            index = {value: code for code, value in enumerate(mapping)}
-            columns.append(np.array([index[value] for value in column], dtype=float))
-        else:
-            columns.append(column.astype(float))
-    return np.column_stack(columns)
-
-
-class LLMTabularOverSampler(BaseOverSampler):
+class LLMTabularOverSampler(PromptOptimizationMixin, BaseOverSampler):
     r"""Oversample mixed-type tabular data by prompting an LLM with class-balanced rows written as CSV.
 
     The sampler implements EPIC. Each prompt holds `n_sets` sets of real rows. A set is the CSV header, with the class
@@ -105,7 +86,7 @@ class LLMTabularOverSampler(BaseOverSampler):
 
         prompt_optimizer:
             An object with `step(prompt, feedback)` returning a new prompt, such as
-            [`TextualGradientOptimizer`][imblearn_extra.TextualGradientOptimizer]. It is used only with a
+            [`TextualGradientOptimizer`][imblearn_extra.classification.TextualGradientOptimizer]. It is used only with a
             `validation_size`. If `None`, the prompt is fixed. A returned prompt without the single field
             `{examples}` is discarded.
 
@@ -141,7 +122,8 @@ class LLMTabularOverSampler(BaseOverSampler):
         history_ (list[dict]):
             One dict per round, with the `prompt` template that wrote it, the `n_generated` lines, the `n_kept` rows,
             the `dropped` lines with the reason each was dropped, and the `score` of the prompt, `None` without a
-            `validation_size`.
+            `validation_size`. A prompt of the optimizer without the single field `{examples}` is recorded as a dict
+            with the `prompt` alone and a `score` of `None`, and discarded.
 
         n_calls_ (int):
             The number of LLM calls made.
@@ -295,56 +277,25 @@ class LLMTabularOverSampler(BaseOverSampler):
             kept.append(row)
         return kept, {'n_generated': len(lines), 'n_kept': len(kept), 'dropped': dropped}
 
-    def _score(self: Self, rows: Array, held_out: BoolArray, kept: list[list[object]]) -> tuple[float, list[str]]:
-        """Return the recall of a proxy classifier on the held-out rows, and the rows it misclassified."""
-        train = rows[~held_out]
-        if kept:
-            train = np.vstack([train, np.array(kept, dtype=object)])
-        codes = _codes(train, self.kinds_, self.tokens_)
-        categorical = np.array(self.kinds_[1:]) == 'categorical'
-        proxy = HistGradientBoostingClassifier(
-            max_iter=PROXY_MAX_ITER,
-            class_weight='balanced',
-            categorical_features=categorical,
-            random_state=0,
-        )
-        proxy.fit(codes[:, 1:], codes[:, 0])
-        validation = rows[held_out]
-        validation_codes = _codes(validation, self.kinds_, self.tokens_)
-        correct = proxy.predict(validation_codes[:, 1:]) == validation_codes[:, 0]
-        misclassified = [', '.join(str(value) for value in row) for row in validation[~correct]]
-        return float(correct.mean()), misclassified
-
-    def _refine(self: Self, entry: dict[str, Any], feedback: Mapping[str, Any]) -> None:
-        """Score the prompt of the round, keep the best one, and ask the optimizer for the next."""
-        entry['score'] = feedback['recall']
-        self.prompt_ = max(self.history_, key=lambda past: past['score'])['prompt']
-        self._template = self.prompt_
-        if self.prompt_optimizer is None or self._n_steps >= self.n_iterations:
-            return
-        self._n_steps += 1
-        candidate = self.prompt_optimizer.step(self.prompt_, feedback)
-        if isinstance(candidate, str) and _formats(candidate):
-            self._template = candidate
+    def _check_template(self: Self, template: str) -> bool:
+        """Return whether a template has the single field `{examples}`."""
+        return check_template(template)
 
     def _fit_resample(self: Self, X: Array, y: Array) -> tuple[Array, Array]:
         """Generate rows of every class to oversample, round by round."""
         random_state = check_random_state(self.random_state)
-        if self.prompt_optimizer is not None:
-            check_optimizer(self.prompt_optimizer)
-        self.prompt_ = DEFAULT_TEMPLATE if self.template is None else self.template
-        if not _formats(self.prompt_):
-            error_msg = f'The template must have the single field `{{examples}}`. Got {self.prompt_!r} instead.'
+        template = DEFAULT_TEMPLATE if self.template is None else self.template
+        if not self._check_template(template):
+            error_msg = f'The template must have the single field `{{examples}}`. Got {template!r} instead.'
             raise ValueError(error_msg)
-        self._template = self.prompt_
+        self._start_prompts(template)
         self._row_codec = self._codec(X, y, random_state)
         self._classes = np.unique(y)
         rows = np.column_stack([y.astype(object), X.astype(object)])
         held_out = self._split(y, random_state)
         missing = {label: n_samples for label, n_samples in self.sampling_strategy_.items() if n_samples}
-        self.history_: list[dict[str, Any]] = []
         self.n_calls_ = 0
-        self._n_steps = 0
+        n_rounds = 0
         kept: list[list[object]] = []
         memory = check_memory(self.memory)
         for round_ in range(self.max_rounds):
@@ -355,25 +306,19 @@ class LLMTabularOverSampler(BaseOverSampler):
                 responses, self.n_calls_ = ask_llm(self.llm, prompt, 1, round_, memory, self.n_calls_, self.max_calls)
             except CallBudgetExhaustedError:
                 break
+            n_rounds += 1
             new_rows, entry = self._keep(responses, missing)
             kept.extend(new_rows)
             entry = {'prompt': self._template, **entry, 'score': None}
             self.history_.append(entry)
             if held_out.any():
-                recall, misclassified = self._score(rows, held_out, kept)
-                feedback = {
-                    'recall': recall,
-                    'misclassified': misclassified,
-                    'rejected': entry['dropped'],
-                    'n_candidates': entry['n_generated'],
-                    'n_accepted': entry['n_kept'],
-                    'diversity': len({tuple(row) for row in new_rows}) / max(1, len(new_rows)),
-                }
-                self._refine(entry, feedback)
+                train = np.vstack([rows[~held_out], *([np.array(kept, dtype=object)] if kept else [])])
+                hits = proxy_hits(train, rows[held_out], self.kinds_, self.tokens_)
+                self._score_round(entry, round_feedback(entry, rows[held_out], hits, new_rows))
         if any(missing.values()):
             short = {label: count for label, count in missing.items() if count}
             msg = (
-                f'The rows still missing for each class are {short} after {len(self.history_)} rounds. Increase '
+                f'The rows still missing for each class are {short} after {n_rounds} rounds. Increase '
                 '`max_rounds` or `max_calls`, or widen `range_tolerance`.'
             )
             warnings.warn(msg, UserWarning, stacklevel=2)

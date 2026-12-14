@@ -15,28 +15,19 @@ from sklearn.utils import Tags, check_random_state
 from sklearn.utils._param_validation import HasMethods, Interval
 from sklearn.utils.validation import check_is_fitted, check_memory
 
-from ...._prompt_optimization import check_optimizer
 from ...._types import LLM, PromptOptimizer, RandomStateLike, TargetLike
 from ....utils import ask_llm
+from ..._prompt_optimization import PromptOptimizationMixin
+from ._optimization import check_template
 from ._texts import check_texts
 
-TEMPLATE_FIELDS = {'label': 'class', 'examples': '- example', 'n_samples': 1}
 DEFAULT_TEMPLATE = (
     'Write {n_samples} new texts of the class "{label}". Each text must read like the examples below without copying '
     'any of them, and the texts must differ from each other.\n\nExamples:\n{examples}'
 )
 
 
-def _formats(template: str) -> bool:
-    """Return whether the template formats with exactly the fields of a prompt and uses each of them."""
-    try:
-        template.format(**TEMPLATE_FIELDS)
-    except (KeyError, IndexError, ValueError):
-        return False
-    return all(f'{{{field}}}' in template for field in TEMPLATE_FIELDS)
-
-
-class PromptGenerator(BaseEstimator):
+class PromptGenerator(PromptOptimizationMixin, BaseEstimator):
     """Sample new texts of a class by prompting an LLM with real texts of the class.
 
     The generator is fitted on the real texts of one class, as `TextOverSampler` does for each class it oversamples.
@@ -76,8 +67,8 @@ class PromptGenerator(BaseEstimator):
 
         prompt_optimizer:
             An object with `step(prompt, feedback)` returning a new prompt, such as
-            [`TextualGradientOptimizer`][imblearn_extra.TextualGradientOptimizer]. If `None`, the prompt is fixed. A
-            returned prompt that lacks a field of the template, or has another, is discarded.
+            [`TextualGradientOptimizer`][imblearn_extra.classification.TextualGradientOptimizer]. If `None`, the
+            prompt is fixed. A returned prompt that lacks a field of the template, or has another, is discarded.
 
         n_iterations:
             The largest number of optimization steps.
@@ -205,36 +196,26 @@ class PromptGenerator(BaseEstimator):
         self.texts_ = check_texts(X)
         self.classes_ = np.unique(np.asarray(y))
         self.random_state_ = check_random_state(self.random_state)
-        if self.prompt_optimizer is not None:
-            check_optimizer(self.prompt_optimizer)
         self.n_calls_ = 0
         self._n_requests: int = 0
-        self.prompt_ = DEFAULT_TEMPLATE if self.template is None else self.template
-        self._template = self.prompt_
-        self.history_: list[dict[str, Any]] = []
-        self._n_steps = 0
+        self._start_prompts(DEFAULT_TEMPLATE if self.template is None else self.template)
         return self
+
+    def _check_template(self: Self, template: str) -> bool:
+        """Return whether a template has the fields `{label}`, `{examples}`, and `{n_samples}`, and no other."""
+        return check_template(template)
 
     def _round_size(self: Self, n_samples: int) -> int:
         """Return how many texts to write in a round with feedback, one batch while optimization steps remain."""
-        if self.prompt_optimizer is not None and self._n_steps < self.n_iterations:
+        if self._steps_remain():
             return min(n_samples, self.batch_size)
         return n_samples
 
     def _refine(self: Self, feedback: Mapping[str, Any]) -> None:
-        """Score the prompt that wrote the round, keep the best one, and ask the optimizer for the next."""
-        self.history_.append({'prompt': self._template, 'score': feedback['recall']})
-        scored = [entry for entry in self.history_ if entry['score'] is not None]
-        self.prompt_ = max(scored, key=lambda entry: entry['score'])['prompt']
-        self._template = self.prompt_
-        if self.prompt_optimizer is None or self._n_steps >= self.n_iterations:
-            return
-        self._n_steps += 1
-        candidate = self.prompt_optimizer.step(self.prompt_, feedback)
-        if isinstance(candidate, str) and _formats(candidate):
-            self._template = candidate
-        else:
-            self.history_.append({'prompt': candidate, 'score': None})
+        """Record the prompt that wrote the round with its score, keep the best one, and step the optimizer."""
+        record = {'prompt': self._template, 'score': None}
+        self.history_.append(record)
+        self._score_round(record, feedback)
 
     def sample(self: Self, n_samples: int = 1) -> list[str]:
         """Ask the LLM for new texts of the fitted class, in batches of at most `batch_size`.

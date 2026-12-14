@@ -11,8 +11,8 @@ is usable as an imbalanced-learn sampler, and none applies the overlap class. Ea
 with Applications 91, 464–471, 2018, <https://doi.org/10.1016/j.eswa.2017.09.030>) used a conditional generative
 adversarial network (cGAN), conditioned on the class label, as an oversampler. On 12 UCI datasets with undersampled
 variants and 10 simulated ones, it beat random oversampling, SMOTE, Borderline-SMOTE, ADASYN, and Cluster-SMOTE with
-logistic regression, SVM, nearest neighbors, decision trees, and gradient boosting. Its reference code is TensorFlow 1
-and no longer runs.
+logistic regression, SVM, nearest neighbors, decision trees, and gradient boosting. Its reference code is written for the
+2017 TensorFlow API.
 
 ## What Changes
 

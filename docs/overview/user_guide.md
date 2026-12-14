@@ -428,6 +428,36 @@ the weakest with logistic regression. The overlap class helped in some cases and
 gain. The adversarial random forest is therefore the default, and the other two generators are worth trying with tuned
 parameters.
 
+## Curated oversampling
+
+Every oversampler keeps all the synthetic samples it generates, including those that land in the region of another
+class or on top of label noise. `CuratedOverSampler` wraps any oversampler that appends its synthetic samples after the
+original ones, and keeps only the synthetic samples that the real data supports, as Curated LLM[^13] does for rows
+written by an LLM. It fits an `estimator` on the original samples and reads its class probabilities at checkpoints of
+its training, the stages of `staged_predict_proba` or ten epochs of `partial_fit`. For each synthetic sample, the
+confidence is the mean probability of its assigned class across the checkpoints, and the aleatoric uncertainty the
+mean of `p * (1 - p)`. A sample is kept when its confidence is at least `confidence_threshold`, 0.8 by default, and its
+uncertainty at most `uncertainty_threshold`, 0.2 by default, the thresholds of the paper's code. The oversampler is asked
+again for the samples still missing, until every class reaches its sampling strategy or `max_rounds` rounds have run:
+
+```python
+>>> from imblearn.over_sampling import SMOTE
+>>> from imblearn_extra.classification.tabular.curation import CuratedOverSampler
+>>> X, y = make_classification(n_samples=500, weights=[0.8, 0.2], flip_y=0.05, random_state=0)
+>>> sampler = CuratedOverSampler(SMOTE(), random_state=0)
+>>> X_resampled, y_resampled = sampler.fit_resample(X, y)
+>>> print(sorted(Counter(y_resampled.tolist()).items()))
+[(0, 393), (1, 393)]
+>>> bool(sampler.kept_mask_.all())
+False
+```
+
+The candidates of every round, their confidence and uncertainty, and whether each was kept are in `candidates_`,
+`confidence_`, `uncertainty_`, and `kept_mask_`. The original samples are never removed, and a sampler that changes
+them, such as one that also cleans the data, is rejected. Strict thresholds discard the borderline samples that
+Borderline-SMOTE exists to create, and curation can undo the recall that oversampling adds as well as the precision it
+costs, so the thresholds are worth tuning together with the oversampler.
+
 ## Text oversampling
 
 Interpolating feature vectors does not produce new texts. `TextOverSampler` instead takes the raw texts and asks a
@@ -623,3 +653,6 @@ wraps.
 [^12]: [A. D'souza, S. M, S. Sarawagi, "Synthetic tabular data generation for imbalanced classification: the surprising
     effectiveness of an overlap class", Proceedings of the AAAI Conference on Artificial Intelligence,
     2025.](https://arxiv.org/abs/2412.15657)  
+[^13]: [N. Seedat, N. Huynh, B. van Breugel, M. van der Schaar, "Curated LLM: Synergy of LLMs and data curation for
+    tabular augmentation in low-data regimes", Proceedings of the 41st International Conference on Machine Learning,
+    PMLR 235, pp. 44060-44092, 2024.](https://proceedings.mlr.press/v235/seedat24a.html)  

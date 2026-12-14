@@ -8,4 +8,6 @@ Each algorithm family is a subpackage with its own surface:
 `GeometricSMOTE`, `SimplicialSMOTE`, `SimplicialBorderlineSMOTE`, and `SimplicialADASYN`.
 - [`generative`][imblearn_extra.classification.tabular.generative]: oversampling with generative models of the classes,
 with `GenerativeOverSampler`, `ConditionalGAN`, `ForestFlow`, and `AdversarialRandomForest`.
+- [`curation`][imblearn_extra.classification.tabular.curation]: curation of the synthetic samples of any oversampler,
+with `CuratedOverSampler`.
 """

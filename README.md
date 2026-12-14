@@ -67,6 +67,9 @@ categorical features.
 - Generative oversampling with `GenerativeOverSampler`, which draws the samples of each class from a generative model,
   with a conditional GAN, ForestFlow, and adversarial random forests, the overlap class, and a memorization check.
 
+- Curated oversampling with `CuratedOverSampler`, which keeps only the synthetic samples of any oversampler that an
+  estimator trained on the real data assigns to their class confidently, after Curated LLM.
+
 - Regression oversampling with `RegressionOverSampler`, which converts any oversampler into one that oversamples the rare
   values of a continuous target.
 

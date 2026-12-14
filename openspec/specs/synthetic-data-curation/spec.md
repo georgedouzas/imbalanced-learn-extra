@@ -1,4 +1,10 @@
-## ADDED Requirements
+# synthetic-data-curation Specification
+
+## Purpose
+
+TBD - created by archiving change add-curated-oversampler. Update Purpose after archive.
+
+## Requirements
 
 ### Requirement: Training-dynamics filtering of synthetic samples
 
@@ -29,10 +35,10 @@ strategy asks for or `max_rounds` rounds have run, and SHALL warn with the reach
 
 ### Requirement: Inspectable curation
 
-`CuratedOverSampler` SHALL expose the confidence and uncertainty of every candidate and whether it was kept, as learned
+`CuratedOverSampler` SHALL expose every candidate, its confidence and uncertainty, and whether it was kept, as learned
 attributes.
 
 #### Scenario: Scores are available after resampling
 
 - **WHEN** `fit_resample` completes
-- **THEN** `confidence_`, `uncertainty_`, and `kept_mask_` hold one entry per candidate sample
+- **THEN** `candidates_`, `confidence_`, `uncertainty_`, and `kept_mask_` hold one entry per candidate sample

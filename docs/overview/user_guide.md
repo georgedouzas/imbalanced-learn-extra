@@ -115,7 +115,7 @@ Initially, we generate multi-class imbalanced data represented by the input data
 >>> from sklearn.datasets import make_classification
 >>> X, y = make_classification(n_classes=3, weights=[0.10, 0.10, 0.80], random_state=0, n_informative=10)
 >>> print(sorted(Counter(y).items()))
-[(np.int64(0), 10), (np.int64(1), 10), (np.int64(2), 80)]
+[(0, 10), (1, 10), (2, 80)]
 ```
 
 Below we provided some examples of the `imblearn_extra.classification.tabular.clover` functionality.
@@ -130,7 +130,7 @@ KMeans-SMOTE[^2] algorithm is a combination of [KMeans] clusterer and [SMOTE] ov
 >>> kmeans_smote = KMeansSMOTE(random_state=5)
 >>> X_resampled, y_resampled = kmeans_smote.fit_resample(X, y)
 >>> print(sorted(Counter(y_resampled).items()))
-[(np.int64(0), 80), (np.int64(1), 80), (np.int64(2), 80)]
+[(0, 80), (1, 80), (2, 80)]
 ```
 
 The augmented data set can be used instead of the original data set to train a classifier:
@@ -159,17 +159,15 @@ clusters and distribute the samples, and `KMeansSMOTE` of this library follows i
 On multiclass data with a rare class the difference shows:
 
 ```python
->>> from imblearn.over_sampling import KMeansSMOTE as ImbalancedLearnKMeansSMOTE
 >>> X_multi, y_multi = make_classification(n_samples=1000, n_classes=3, weights=[0.6, 0.3, 0.1],
 ...     n_informative=4, n_clusters_per_class=2, random_state=0)
 >>> X_res, y_res = KMeansSMOTE(random_state=0).fit_resample(X_multi, y_multi)
 >>> print(sorted(Counter(y_res.tolist()).items()))
 [(0, 597), (1, 597), (2, 597)]
->>> ImbalancedLearnKMeansSMOTE(random_state=0).fit_resample(X_multi, y_multi)
-Traceback (most recent call last):
-...
-RuntimeError: No clusters found with sufficient samples of class 2. ...
 ```
+
+On the same data, imbalanced-learn's `KMeansSMOTE(random_state=0)` raises `RuntimeError: No clusters found with
+sufficient samples of class 2` from version 0.14 on.
 
 The two classes live in different modules, so an alias at import keeps both available, as above.
 
@@ -186,7 +184,7 @@ and [DBSCAN] as the clustering algorithm:
 >>> dbscan_bsmote = ClusterOverSampler(oversampler=BorderlineSMOTE(random_state=5), clusterer=DBSCAN())
 >>> X_resampled, y_resampled = dbscan_bsmote.fit_resample(X, y)
 >>> print(sorted(Counter(y_resampled).items()))
-[(np.int64(0), 80), (np.int64(1), 80), (np.int64(2), 80)]
+[(0, 80), (1, 80), (2, 80)]
 ```
 
 Additionally, if the clusterer supports a neighboring structure for the clusters through a `neighbors_` attribute, then it can
@@ -218,7 +216,7 @@ oversampler accepts them:
 ... )
 >>> X_resampled, y_resampled = kmeans_smotenc.fit_resample(X_mixed, y_mixed)
 >>> print(sorted(Counter(y_resampled).items()))
-[(np.int64(0), 80), (np.int64(1), 80)]
+[(0, 80), (1, 80)]
 ```
 
 The transformer is fitted on the data and the targets. Passing a `Pipeline` as the `oversampler` is deprecated, since it
@@ -263,11 +261,11 @@ The distributor is fitted with `fit`, and the distribution of the generated samp
 >>> distributor = distributor.fit(X, y, labels, neighbors=None)
 >>> intra_distribution, inter_distribution = distributor.intra_distribution_, distributor.inter_distribution_
 >>> print(distributor.filtered_clusters_)
-[(np.int32(3), np.int64(1)), (np.int32(1), np.int64(0)), (np.int32(1), np.int64(1))]
+[(3, 1), (1, 0), (1, 1)]
 >>> print(distributor.clusters_density_)
-{(np.int32(3), np.int64(1)): np.float64(3.0), (np.int32(1), np.int64(0)): np.float64(7.0), (np.int32(1), np.int64(1)): np.float64(7.0)}
+{(3, 1): 3.0, (1, 0): 7.0, (1, 1): 7.0}
 >>> print(intra_distribution)
-{(np.int32(3), np.int64(1)): np.float64(0.7), (np.int32(1), np.int64(0)): np.float64(1.0), (np.int32(1), np.int64(1)): np.float64(0.3)}
+{(3, 1): 0.7, (1, 0): 1.0, (1, 1): 0.3}
 >>> print(inter_distribution)
 {}
 ```
@@ -292,7 +290,7 @@ Initially, we generate multi-class imbalanced data represented by the input data
 >>> from sklearn.datasets import make_classification
 >>> X, y = make_classification(n_classes=3, weights=[0.10, 0.10, 0.80], random_state=0, n_informative=10)
 >>> print(sorted(Counter(y).items()))
-[(np.int64(0), 10), (np.int64(1), 10), (np.int64(2), 80)]
+[(0, 10), (1, 10), (2, 80)]
 ```
 
 We can use `GeometricSMOTE` to resample the data:
@@ -303,7 +301,7 @@ We can use `GeometricSMOTE` to resample the data:
 >>> X_resampled, y_resampled = geometric_smote.fit_resample(X, y)
 >>> from collections import Counter
 >>> print(sorted(Counter(y_resampled).items()))
-[(np.int64(0), 80), (np.int64(1), 80), (np.int64(2), 80)]
+[(0, 80), (1, 80), (2, 80)]
 ```
 
 The augmented data set can be used instead of the original data set to train a classifier:
@@ -383,7 +381,7 @@ are edges, as in SMOTE:
 >>> sampler = SimplicialSMOTE(k_neighbors=5, max_dim=3, random_state=0)
 >>> X_resampled, y_resampled = sampler.fit_resample(X, y)
 >>> print(sorted(Counter(y_resampled).items()))
-[(np.int64(0), 80), (np.int64(1), 80), (np.int64(2), 80)]
+[(0, 80), (1, 80), (2, 80)]
 >>> max(len(simplex) for simplex in sampler.simplices_[0]) <= 4
 True
 ```

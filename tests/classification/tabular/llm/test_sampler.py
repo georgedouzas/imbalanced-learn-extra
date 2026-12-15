@@ -6,9 +6,11 @@ from collections import Counter
 import numpy as np
 import pandas as pd
 import pytest
+import sklearn
 from imblearn.utils.estimator_checks import parametrize_with_checks as parametrize_with_imblearn_checks
 from joblib import Memory
 from sklearn.utils.estimator_checks import parametrize_with_checks
+from sklearn.utils.fixes import parse_version
 
 from imblearn_extra.classification.tabular.llm import LLMTabularOverSampler
 from imblearn_extra.errors import MissingMethodError
@@ -34,6 +36,12 @@ EXPECTED_FAILED_CHECKS = {
     'check_samplers_sparse': 'Rows are written as text, so sparse data is not accepted.',
     'check_samplers_pandas_sparse': 'Rows are written as text, so sparse data is not accepted.',
 }
+SKLEARN_EXPECTED_FAILED_CHECKS = {}
+if parse_version(sklearn.__version__) < parse_version('1.7.1'):
+    SKLEARN_EXPECTED_FAILED_CHECKS['check_positive_only_tag_during_fit'] = (
+        'Before scikit-learn 1.7.1, the check casts the data of a categorical estimator to integers and then subtracts '
+        'a float mean in place, which fails before the estimator is called.'
+    )
 
 
 class EchoLLM:
@@ -263,7 +271,10 @@ def test_optimizer_without_step():
         LLMTabularOverSampler(EchoLLM(), prompt_optimizer=object()).fit_resample(FRAME, TARGET)
 
 
-@parametrize_with_checks([LLMTabularOverSampler(EchoLLM(), random_state=RANDOM_STATE)])
+@parametrize_with_checks(
+    [LLMTabularOverSampler(EchoLLM(), random_state=RANDOM_STATE)],
+    expected_failed_checks=lambda _: SKLEARN_EXPECTED_FAILED_CHECKS,
+)
 def test_sklearn_checks(estimator, check):
     """Test that the sampler passes the checks of scikit-learn."""
     check(estimator)

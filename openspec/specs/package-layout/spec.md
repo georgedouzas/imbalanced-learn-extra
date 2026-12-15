@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change restructure-by-data-type. Update Purpose after archive.
+Group the public names by task, data type, and algorithm family, and keep every import pointing one way.
 
 ## Requirements
 

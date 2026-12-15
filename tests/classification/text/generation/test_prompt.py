@@ -109,6 +109,12 @@ def test_sample_before_fit():
         PromptGenerator(LLM()).sample()
 
 
+def test_refine_before_fit():
+    """Test that refining an unfitted generator raises."""
+    with pytest.raises(NotFittedError):
+        PromptGenerator(LLM()).refine({'recall': 0.5})
+
+
 def test_optimizer_without_step():
     """Test that an optimizer without `step` raises an error naming the method."""
     with pytest.raises(MissingMethodError, match='`step`'):

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change add-text-oversampling. Update Purpose after archive.
+Oversample texts with a pluggable generator, keeping only the new texts that pass filters on their embeddings.
 
 ## Requirements
 
@@ -43,14 +43,8 @@ through the `llm` callable the caller passes.
 
 The sampler SHALL fit clones of the filters, one set per class to oversample, on the embeddings of the real texts and a
 target marking the texts of the class, SHALL accept a candidate only when `predict` of every filter returns 1 for it,
-and SHALL pass each accepted embedding to `partial_fit` of the filters that have it. The default `NoveltyFilter`
-SHALL reject a candidate whose maximum cosine similarity to the real texts and to the accepted texts reaches the
-duplicate threshold. An empty `filters` list SHALL accept every candidate.
-
-#### Scenario: Copies of real texts are rejected
-
-- **WHEN** the generator returns a real text verbatim
-- **THEN** the text is rejected and recorded in `history_` with `'NoveltyFilter'` as its reason
+and SHALL pass each accepted embedding to `partial_fit` of the filters that have it. An empty `filters` list SHALL
+accept every candidate.
 
 #### Scenario: Off-label texts are rejected
 
@@ -63,6 +57,16 @@ duplicate threshold. An empty `filters` list SHALL accept every candidate.
 - **WHEN** the filters are left to their default and the generator returns a new text the proxy classifier would
   assign to another class
 - **THEN** the text is accepted
+
+### Requirement: Default novelty filter
+
+The default `NoveltyFilter` SHALL reject a candidate whose maximum cosine similarity to the real texts and to the
+accepted texts reaches the duplicate threshold.
+
+#### Scenario: Copies of real texts are rejected
+
+- **WHEN** the generator returns a real text verbatim
+- **THEN** the text is rejected and recorded in `history_` with `'NoveltyFilter'` as its reason
 
 ### Requirement: Refill rounds
 
@@ -96,17 +100,17 @@ When `validation_size` is set, `TextOverSampler` SHALL split the real texts of e
 
 ### Requirement: Feedback to refining generators
 
-After each round, when the generator has a private `_refine` method, the sampler SHALL call the fitted generator of each class
-with a feedback report of that class holding the minority recall on the validation split of the proxy classifier retrained on real and accepted texts,
-the misclassified validation texts, the rejected candidates with the filter that rejected each, and the acceptance and
-diversity statistics of the round.
+After each round, when the generator has a public `refine(feedback)` method, as `PromptGenerator` has, the sampler SHALL
+call `refine` of the fitted generator of each class with the feedback of that class. The feedback SHALL hold the recall
+of the class on its held-out texts by the proxy classifier retrained on the real and accepted texts, the held-out texts
+it missed, the rejected candidates with the filter that rejected each, and the acceptance and diversity of the round.
 
 #### Scenario: Rejections reach the generator
 
 - **WHEN** a refining fake generator writes a real text verbatim in the first round
 - **THEN** the feedback of that round lists the text with the novelty filter as its reason
 
-#### Scenario: Generators without _refine get no feedback
+#### Scenario: Generators without refine get no feedback
 
-- **WHEN** the generator has no `_refine` method, as a custom generator
+- **WHEN** the generator has no `refine` method, as a custom generator
 - **THEN** the sampler runs without building the validation loss

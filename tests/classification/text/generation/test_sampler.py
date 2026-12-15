@@ -140,7 +140,7 @@ class RefiningGenerator(FixedGenerator):
         self.feedback_ = []
         return super().fit(X, y)
 
-    def _refine(self, feedback):
+    def refine(self, feedback):
         """Record the feedback."""
         self.feedback_.append(feedback)
 
@@ -349,7 +349,7 @@ def test_rejections_reach_the_generator():
 
 
 def test_generators_without_refine_get_no_feedback():
-    """Test that a generator without `_refine` runs with a validation split and gets no feedback."""
+    """Test that a generator without `refine` runs with a validation split and gets no feedback."""
     generator = FixedGenerator(reviews=[f'awful {word}' for word in ['story', 'music', 'acting', 'plot', 'film']])
     sampler = TextOverSampler(generator, WordCounts(), filters=[], validation_size=VALIDATION_SIZE, random_state=0)
     _, labels = sampler.fit_resample(TEXTS, LABELS)

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change add-llm-tabular-oversampler. Update Purpose after archive.
+Oversample tables by asking a caller-supplied LLM for new rows, written and read back as CSV, as in EPIC.
 
 ## Requirements
 

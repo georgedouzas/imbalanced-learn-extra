@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change add-regression-oversampling. Update Purpose after archive.
+Oversample rare target values in regression by wrapping any classification oversampler and giving continuous targets to the synthetic samples.
 
 ## Requirements
 

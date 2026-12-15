@@ -60,8 +60,8 @@ class TextOverSampler(BaseOverSampler):
 
         validation_size:
             The share of the real texts of each class to oversample held out from its generator. When set, and the
-            generator has the private `_refine` of `PromptGenerator`, the sampler sends it the feedback of each round:
-            the recall of the class on its held-out texts by a proxy classifier, the classifier of the first
+            generator has a `refine(feedback)` method, as `PromptGenerator` has, the sampler sends it the feedback of
+            each round: the recall of the class on its held-out texts by a proxy classifier, the classifier of the first
             `FidelityFilter` or a balanced logistic regression, retrained on the other real texts and the texts
             accepted in the round, the held-out texts it missed, the rejected candidates with the filter that
             rejected each, and the acceptance and diversity of the round. The split happens inside `fit_resample`, so
@@ -244,11 +244,11 @@ class TextOverSampler(BaseOverSampler):
         """Send the feedback of the round to the generators that refine, when texts are held out."""
         for label in self._ran:
             generator = self.generators_[label]
-            if not hasattr(generator, '_refine') or label not in self.validation_indices_:
+            if not callable(getattr(generator, 'refine', None)) or label not in self.validation_indices_:
                 continue
             feedback = self._feedback(label, round_)
             self.feedback_.setdefault(label, []).append(feedback)
-            generator._refine(feedback)
+            generator.refine(feedback)
 
     def _generate(self: Self) -> str | None:
         """Run the rounds, and return why they stopped before the strategy was met, or `None`."""

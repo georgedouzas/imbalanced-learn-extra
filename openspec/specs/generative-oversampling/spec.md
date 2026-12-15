@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change add-generative-oversampler. Update Purpose after archive.
+Oversample with generative models fitted per class, such as a conditional GAN and forest-based generators.
 
 ## Requirements
 

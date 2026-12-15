@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change add-software-citation. Update Purpose after archive.
+Tell users how to cite the package, from the README and a machine-readable citation file.
 
 ## Requirements
 

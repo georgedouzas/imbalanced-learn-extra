@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change add-text-oversampling. Update Purpose after archive.
+Call caller-supplied LLMs the same way in every method, with output checks, a call budget, and caching.
 
 ## Requirements
 

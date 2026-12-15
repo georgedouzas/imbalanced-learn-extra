@@ -2,14 +2,14 @@
 
 ## Purpose
 
-TBD - created by archiving change add-prompt-optimization. Update Purpose after archive.
+Improve the prompt of an LLM generator of a class from the feedback of each round on held-out real data.
 
 ## Requirements
 
 ### Requirement: Prompt optimization against the real data
 
-When `PromptGenerator` has a `prompt_optimizer`, its private `_refine` SHALL ask the optimizer for a new prompt for its class
-from the feedback, starting from the best-scoring prompt so far, SHALL run at most `n_iterations` steps, and SHALL
+When `PromptGenerator` has a `prompt_optimizer`, its public `refine(feedback)` SHALL ask the optimizer for a new prompt
+for its class from the feedback, starting from the best-scoring prompt so far, SHALL run at most `n_iterations` steps, and SHALL
 write later rounds with the best-scoring prompt, exposing every prompt and score in `history_` and the chosen prompt in
 `prompt_`.
 

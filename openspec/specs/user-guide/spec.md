@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change fix-user-guide-examples. Update Purpose after archive.
+Document every method in a user guide whose examples run in the documentation build.
 
 ## Requirements
 

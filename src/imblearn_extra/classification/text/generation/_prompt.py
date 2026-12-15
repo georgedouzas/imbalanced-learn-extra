@@ -211,11 +211,21 @@ class PromptGenerator(PromptOptimizationMixin, BaseEstimator):
             return min(n_samples, self.batch_size)
         return n_samples
 
-    def _refine(self: Self, feedback: Mapping[str, Any]) -> None:
-        """Record the prompt that wrote the round with its score, keep the best one, and step the optimizer."""
+    def refine(self: Self, feedback: Mapping[str, Any]) -> Self:
+        """Score the prompt that wrote the last round by its feedback, keep the best prompt, and step the optimizer.
+
+        Args:
+            feedback:
+                The feedback of the round, as `TextualGradientOptimizer.step` takes it, whose `recall` is the score.
+
+        Returns:
+            The generator.
+        """
+        check_is_fitted(self, 'texts_')
         record = {'prompt': self._template, 'score': None}
         self.history_.append(record)
         self._score_round(record, feedback)
+        return self
 
     def sample(self: Self, n_samples: int = 1) -> list[str]:
         """Ask the LLM for new texts of the fitted class, in batches of at most `batch_size`.

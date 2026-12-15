@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change add-curated-oversampler. Update Purpose after archive.
+Keep only the synthetic samples of any oversampler that an estimator trained on the real data learns confidently and consistently.
 
 ## Requirements
 

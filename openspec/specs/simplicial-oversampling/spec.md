@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change add-simplicial-smote. Update Purpose after archive.
+Oversample by sampling simplices of the neighborhood complex of the minority class, generalizing SMOTE beyond line segments.
 
 ## Requirements
 

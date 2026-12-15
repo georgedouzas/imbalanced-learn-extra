@@ -6,18 +6,59 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/)
 and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.html).
 
 <!-- insertion marker -->
+## [0.6.0](https://github.com/georgedouzas/imbalanced-learn-extra/releases/tag/0.6.0) - 2026-12-15
+
+<small>[Compare with 0.5.0](https://github.com/georgedouzas/imbalanced-learn-extra/compare/0.5.0...0.6.0)</small>
+
+### Features
+
+- add text oversampling in embedding space ([504fdab](https://github.com/georgedouzas/imbalanced-learn-extra/commit/504fdabffde1e6e16c31b05fd3d61833e218ac83) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+- add EPIC LLM oversampling for mixed-type tabular data ([0428086](https://github.com/georgedouzas/imbalanced-learn-extra/commit/04280868468d284bbb082bb8a86ce6ec04e46b14) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+- optimize text prompts against held-out real texts ([db76166](https://github.com/georgedouzas/imbalanced-learn-extra/commit/db76166c1e3b9d3990335158c42c9e8a71995645) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+- add curated oversampling by training dynamics ([773728b](https://github.com/georgedouzas/imbalanced-learn-extra/commit/773728b38838ba7279aab955b225515bc1961506) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+- add generative oversampling with a conditional GAN, ForestFlow, and adversarial random forests ([2a99ca5](https://github.com/georgedouzas/imbalanced-learn-extra/commit/2a99ca534ed81130b2f793d48d770307edb40c9f) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+- add Simplicial SMOTE and its borderline and ADASYN variants ([6747e32](https://github.com/georgedouzas/imbalanced-learn-extra/commit/6747e32df82678cf61dcc1cadf9dfeab126e0856) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+- add BoxPlotRelevance to fix the relevance across cross-validation folds ([ca0748d](https://github.com/georgedouzas/imbalanced-learn-extra/commit/ca0748d9746601e5e61cd91d0cdbad5a4e4e7fc4) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+### Docs
+
+- cover text oversampling, prompt optimization, and the LLM tools in the README and guide ([9947e14](https://github.com/georgedouzas/imbalanced-learn-extra/commit/9947e14a0cd3dbfc377d4d55908e8ecb4530ea3e) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+- archive add-embedding-oversampler and sync its specs ([4119fc8](https://github.com/georgedouzas/imbalanced-learn-extra/commit/4119fc8f23d8e3ad5045cc95c91ed8cdc72a06ab) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+- state the purpose of the test-suite spec ([b390b0f](https://github.com/georgedouzas/imbalanced-learn-extra/commit/b390b0ff7c7ac6a0789e6c25a60fe3cc8c863014) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+- drop an unchecked claim from the generative oversampler plan ([191e846](https://github.com/georgedouzas/imbalanced-learn-extra/commit/191e84639130d82969ae0aac9a517068fe53ebdc) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+- add the conditional GAN oversampler to the generative oversampler plan ([7a9e30a](https://github.com/georgedouzas/imbalanced-learn-extra/commit/7a9e30af2809c4d3ec07a5aeb1d23fb71a533881) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+- document the trade-off of restricting Geometric SMOTE to the data ([9d5d76d](https://github.com/georgedouzas/imbalanced-learn-extra/commit/9d5d76d0d03904c6cae35704b533e94678387953) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+- plan keeping Geometric SMOTE values within the data ([70df17c](https://github.com/georgedouzas/imbalanced-learn-extra/commit/70df17cd4c8b0fbca2e02c9ee55550961154b413) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+- say when to oversample and when to tune the threshold instead ([d5f341e](https://github.com/georgedouzas/imbalanced-learn-extra/commit/d5f341e7e9d32f0be1a716d5a9ba051e0dd35fb9) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+- fix the failing examples of the user guide and run them in the test suite ([d62f137](https://github.com/georgedouzas/imbalanced-learn-extra/commit/d62f137650a0cde491217b4489bb83fe1e5278f8) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+- plan a fitted relevance for cross-validation ([33946e2](https://github.com/georgedouzas/imbalanced-learn-extra/commit/33946e2f46ebf6c221bdf467252bda8ae2013ef8) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+### Code Refactoring
+
+- make PromptGenerator.refine public and give every spec a purpose ([b44849a](https://github.com/georgedouzas/imbalanced-learn-extra/commit/b44849a1ef45a6a2d1280751d93d8e9852250712) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+- place prompt optimization by task and data type ([f9ba466](https://github.com/georgedouzas/imbalanced-learn-extra/commit/f9ba4667a1dc932e4b0181d8f836fcbe5b52d189) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+- move Simplicial SMOTE into the SMOTE family ([53669ca](https://github.com/georgedouzas/imbalanced-learn-extra/commit/53669cad6d9be0c5cd096d24701a7e067211237e) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+### Tests
+
+- reach the package only through its public surface ([0ab0fa7](https://github.com/georgedouzas/imbalanced-learn-extra/commit/0ab0fa7dd17d0341dfa43459f45666f24adb61b5) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
 ## [0.5.0](https://github.com/georgedouzas/imbalanced-learn-extra/releases/tag/0.5.0) - 2026-12-13
 
 <small>[Compare with 0.4.0](https://github.com/georgedouzas/imbalanced-learn-extra/compare/0.4.0...0.5.0)</small>
 
 ### Features
 
-- add regression oversampling through RegressionOverSampler ([4f15800](https://github.com/georgedouzas/imbalanced-learn-extra/commit/4f158006400baac74b6299a6b7cf11b642035bf6) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+- add regression oversampling through RegressionOverSampler ([7fd905d](https://github.com/georgedouzas/imbalanced-learn-extra/commit/7fd905dd90dbe238d05c1b211cfd5083793be8b0) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 ### Docs
 
-- plan regression oversampling through RegressionOverSampler ([4c74595](https://github.com/georgedouzas/imbalanced-learn-extra/commit/4c7459534ab025d90753a62fef39d697a80e3da3) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+- plan regression oversampling through RegressionOverSampler ([e8f9242](https://github.com/georgedouzas/imbalanced-learn-extra/commit/e8f9242b34ad7bd8329715e609f36d9c831d00b8) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 - Cite the JORS software paper as the main reference of the package ([acf461e](https://github.com/georgedouzas/imbalanced-learn-extra/commit/acf461e903d67da6ce5956202b17a82e5059c622) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+### Chore
+
+- Release 0.5.0 ([6ebc69e](https://github.com/georgedouzas/imbalanced-learn-extra/commit/6ebc69e68010a567e5551d4e6c4fe4f399eb3312) by georgedouzas).
 
 ## [0.4.0](https://github.com/georgedouzas/imbalanced-learn-extra/releases/tag/0.4.0) - 2026-12-13
 

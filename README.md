@@ -74,6 +74,12 @@ categorical features.
   written as CSV, with categorical values mapped to unique tokens, and keeps the generated rows that pass a schema
   validation, after EPIC.
 
+- Text oversampling with `TextOverSampler`, which asks a pluggable generator, such as `PromptGenerator` with a
+  caller-supplied LLM, for new texts of a class and keeps only those its filters accept.
+
+- Prompt optimization with `TextualGradientOptimizer`, which rewrites the prompt of an LLM generator from the recall of
+  its class on held-out real data, after TextGrad, for both text and tabular LLM oversampling.
+
 - Oversampling of text in the embedding space of a frozen encoder with `EmbeddingOverSampler`, and the experimental
   `InterpolationGenerator`, which decodes synthetic embeddings to text for `TextOverSampler`.
 
@@ -110,7 +116,7 @@ pip install imbalanced-learn-extra[som]
 All the classes included in `imbalanced-learn-extra` follow the [imbalanced-learn] API using the functionality of the base
 oversampler. Using [scikit-learn] convention, the data are represented as follows:
 
-- Input data `X`: 2D array-like or sparse matrices.
+- Input data `X`: 2D array-like or sparse matrices, or a 1D sequence of strings for the text samplers.
 - Targets `y`: 1D array-like.
 
 The oversamplers implement a `fit` method to learn from `X` and `y`:

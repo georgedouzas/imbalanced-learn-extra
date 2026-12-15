@@ -33,6 +33,9 @@ categorical features.
 - Text oversampling with `TextOverSampler`, which asks a generator such as `PromptGenerator` for new texts of a class
   and keeps only those that its filters accept, by default the `NoveltyFilter`.
 
+- Prompt optimization with `TextualGradientOptimizer`, which rewrites the prompt of an LLM generator from the recall of
+  its class on held-out real data, for text and tabular data.
+
 - Oversampling of text in embedding space with `EmbeddingOverSampler`, and the experimental `InterpolationGenerator`,
   which decodes synthetic embeddings to text.
 
@@ -44,15 +47,20 @@ classification families that work on tabular data are imported from `imblearn_ex
 `imblearn_extra.classification.tabular.smote`, `imblearn_extra.classification.tabular.generative`,
 `imblearn_extra.classification.tabular.curation`, and `imblearn_extra.classification.tabular.llm`. The text families
 are imported from `imblearn_extra.classification.text.generation` and `imblearn_extra.classification.text.embedding`.
+The LLM tools that every LLM method uses, `TextualGradientOptimizer`, `ask_llm`, `check_strings`, and
+`template_fields`, are imported from `imblearn_extra.classification.text.llm`, since an LLM reads and writes text.
 `RegressionOverSampler` works on any data type, so it is imported from `imblearn_extra.regression` directly.
 
 ## Migrating from earlier versions
 
-Version 0.4.0 grouped the package by data type, and version 0.5.0 put the task first. The old paths were removed
-without a deprecation period, so each import needs the change below.
+Version 0.4.0 grouped the package by data type, version 0.5.0 put the task first, and the next version moves the LLM
+helpers under text. The old paths were removed without a deprecation period, so each import needs the change below.
 
 | Old import path | New import path |
 | --- | --- |
+| `imblearn_extra.utils.ask_llm` (0.5) | `imblearn_extra.classification.text.llm.ask_llm` |
+| `imblearn_extra.utils.check_strings` (0.5) | `imblearn_extra.classification.text.llm.check_strings` |
+| `imblearn_extra.utils.template_fields` (0.5) | `imblearn_extra.classification.text.llm.template_fields` |
 | `imblearn_extra.tabular.clover` (0.4) | `imblearn_extra.classification.tabular.clover` |
 | `imblearn_extra.tabular.smote` (0.4) | `imblearn_extra.classification.tabular.smote` |
 | `imblearn_extra.text.generation` (0.4) | `imblearn_extra.classification.text.generation` |
@@ -556,6 +564,22 @@ returns a list of strings, so the package depends on no provider and never holds
 
 The `template` parameter replaces the default prompt. It is formatted with `label`, `examples`, and `n_samples`.
 
+A generator whose `sample` also takes `y` is conditional: the sampler fits one clone on the texts of every class and
+calls `sample(n_samples, y=label)` for each class to oversample, so the generator can use the other classes, as
+`InterpolationGenerator` does. A generator with a `refine(feedback)` method receives the feedback of each round when
+`validation_size` is set, as described in [Prompt optimization](#prompt-optimization). To write a generator of your own
+around an LLM, `imblearn_extra.classification.text.llm` has `ask_llm`, which calls the LLM within a budget of calls and
+through a joblib cache, and `template_fields`, which lists the fields of a prompt template:
+
+```python
+>>> from joblib import Memory
+>>> from imblearn_extra.classification.text.llm import ask_llm, template_fields
+>>> template_fields('Write {n_samples} texts of {label}, like {examples}')
+['n_samples', 'label', 'examples']
+>>> ask_llm(llm, 'Write two poor reviews.', 2, 0, Memory(location=None, verbose=0), 0, None)
+(['poor film number 0', 'poor film number 1'], 1)
+```
+
 ### Filters
 
 The `embedder` maps texts to one row of features each, and the filters judge each candidate on its embedding. Like a
@@ -600,7 +624,9 @@ texts and the texts accepted in the round, and sends the generator a feedback wi
 held-out texts, the held-out texts it missed, the rejected candidates with the filter that rejected each, and the
 acceptance and diversity of the round. The feedback of every round is in `feedback_`.
 
-`PromptGenerator` uses the feedback when it has a `prompt_optimizer`, an object whose `step(prompt, feedback)` returns
+The sampler sends the feedback to the `refine` method of the generator, which `PromptGenerator` has.
+`PromptGenerator` scores the prompt that wrote the round by the recall, and uses the feedback when it has a
+`prompt_optimizer`, an object whose `step(prompt, feedback)` returns
 a new prompt. `TextualGradientOptimizer` implements the textual gradient descent of TextGrad[^15] on a caller-supplied
 `llm`: one call critiques the prompt from the feedback, and a second rewrites it from the critique, keeping the fields
 of the template. The optimizer always rewrites the best-scoring prompt so far, for at most `n_iterations` rounds, and

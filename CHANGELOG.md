@@ -6,6 +6,25 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/)
 and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.html).
 
 <!-- insertion marker -->
+## [0.7.0](https://github.com/georgedouzas/imbalanced-learn-extra/releases/tag/0.7.0) - 2026-12-17
+
+<small>[Compare with 0.6.0](https://github.com/georgedouzas/imbalanced-learn-extra/compare/0.6.0...0.7.0)</small>
+
+### Bug Fixes
+
+- keep every neighbor of a NearestNeighbors object in small clusters ([7695fff](https://github.com/georgedouzas/imbalanced-learn-extra/commit/7695fff957e6b775d93ff4f5f505b4dd4d65b1e3) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+### Docs
+
+- archive group-by-method and sync its specs ([117d149](https://github.com/georgedouzas/imbalanced-learn-extra/commit/117d149f72972b8111df7dcf9749436c02171a3a) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+- archive refactor-to-base-classes and sync its specs ([4f0b705](https://github.com/georgedouzas/imbalanced-learn-extra/commit/4f0b70578ef6865ce2397fcce739b205079d23ae) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+- keep the pipeline oversampler in the refactor plan ([ab48811](https://github.com/georgedouzas/imbalanced-learn-extra/commit/ab48811aac751e871af793a2ea401975927ddba7) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+- plan the refactor to shared base classes ([f4d9814](https://github.com/georgedouzas/imbalanced-learn-extra/commit/f4d98143f2a78f1477cb8ba7ee9887566213dace) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+### Code Refactoring
+
+- move base classes to _base modules and merge needless modules ([af0b1a6](https://github.com/georgedouzas/imbalanced-learn-extra/commit/af0b1a6a3cbf781ba23c6a43c5d3663bb7744b96) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
 ## [0.6.0](https://github.com/georgedouzas/imbalanced-learn-extra/releases/tag/0.6.0) - 2026-12-15
 
 <small>[Compare with 0.5.0](https://github.com/georgedouzas/imbalanced-learn-extra/compare/0.5.0...0.6.0)</small>
@@ -41,7 +60,12 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ### Tests
 
+- pass the suite on the lowest supported dependency versions ([df29b37](https://github.com/georgedouzas/imbalanced-learn-extra/commit/df29b37b19a0424ac44012bf7e3b9e1d562b6488) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 - reach the package only through its public surface ([0ab0fa7](https://github.com/georgedouzas/imbalanced-learn-extra/commit/0ab0fa7dd17d0341dfa43459f45666f24adb61b5) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+### Chore
+
+- Release 0.6.0 ([3433451](https://github.com/georgedouzas/imbalanced-learn-extra/commit/3433451211c3328f836eb76474f7179c98d7c7df) by georgedouzas).
 
 ## [0.5.0](https://github.com/georgedouzas/imbalanced-learn-extra/releases/tag/0.5.0) - 2026-12-13
 

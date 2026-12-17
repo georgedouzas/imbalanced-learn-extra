@@ -15,7 +15,7 @@
 
 ## 3. Documentation
 
-- [ ] 3.1 Update the docstrings, the user guide with its migration table, and the examples, and verify that no old path
+- [x] 3.1 Update the docstrings, the user guide with its migration table, and the examples, and verify that no old path
   remains outside the migration table, and that the docs build without warnings
 - [x] 3.2 Update the rules and the Project Profile of the constitution
 

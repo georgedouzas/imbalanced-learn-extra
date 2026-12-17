@@ -78,8 +78,12 @@ conventions are the taste it cannot check.
   never by its name. A base a client is expected to subclass MUST be re-exported.
 - Logic that two classes share MUST sit in a base class or a mixin. A concrete class MUST NOT inherit from another
   concrete class whose constructor parameters it lacks.
-- A module that only one sibling module uses MUST be merged into it, unless it holds a public component or a concern of
-  its own.
+- A base class or a mixin MUST live in the `_base` module of the lowest package that holds all its subclasses, with the
+  helpers it uses. Logic that another estimator of the same kind would repeat MUST go to the base class from the start.
+- A private module beside subpackages MUST be used by at least two of them, and MUST be a `_base` module. A small helper
+  that several packages use MUST go to `utils` instead of a module of its own.
+- A module that only one sibling module uses MUST be merged into it, unless it holds several public components or the
+  merged module would pass 800 lines.
 - One module MUST be one concern, a file that grows two MUST be split, and small general helpers MUST share a
   `utils` module. A base module MUST be self-contained and MUST import no sibling.
 - The top level of a package MUST hold its `__init__`, the domain subpackages, and the shared leaves, the type
@@ -237,5 +241,7 @@ to fill in as the project takes shape.
 - Base classes: the base classes of the samplers and the generators are private to the package and are not re-exported,
   except the ones a client subclasses, such as `BaseFilter` and `BaseDistributor`. `classification/_base.py` is the
   shared module of the data types, and holds the base of the samplers that ask for samples round after round.
+  `classification/text/_base.py` holds the bases of the text generators and oversamplers, and `regression/_base.py` the
+  bases of the relevances and the regression oversamplers.
 
-**Version**: 3.2.0 | **Ratified**: 2021-01-01 | **Last Amended**: 2026-12-17
+**Version**: 3.3.0 | **Ratified**: 2021-01-01 | **Last Amended**: 2026-12-17

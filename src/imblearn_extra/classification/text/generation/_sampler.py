@@ -19,7 +19,8 @@ from ....utils import is_conditional, seed_unseeded
 from ..._base import BaseIterativeOverSampler
 from .._base import BaseTextOverSampler, embed
 from ..llm import check_strings
-from ._filters import BaseFilter, FidelityFilter, NoveltyFilter, proxy_classifier
+from ._base import BaseFilter
+from ._filters import FidelityFilter, NoveltyFilter, proxy_classifier
 
 MIN_NORM = 1e-12
 

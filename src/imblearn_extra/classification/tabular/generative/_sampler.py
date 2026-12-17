@@ -18,9 +18,8 @@ from sklearn.utils._param_validation import HasMethods, Interval
 
 from ...._types import Array, BoolArray, FeatureArray, FloatArray, Generator, IntArray, RandomStateLike
 from ....errors import InvalidOutputError
-from ....utils import is_conditional, seed_unseeded, stack_samples, to_dense
+from ....utils import DANGER_SHARE, is_conditional, seed_unseeded, share_of_other_classes, stack_samples, to_dense
 from ..._base import BaseIterativeOverSampler
-from .._neighbors import DANGER_SHARE, share_of_other_classes
 from ._generators import AdversarialRandomForest
 
 MIN_CLASS_SIZE = 30

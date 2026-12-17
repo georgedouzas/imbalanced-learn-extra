@@ -8,16 +8,13 @@ from numbers import Integral
 from typing import Any, ClassVar, Self
 
 import numpy as np
-import numpy.typing as npt
 from joblib import Memory
-from sklearn.base import BaseEstimator, _fit_context
-from sklearn.utils import Tags, check_random_state
-from sklearn.utils._param_validation import HasMethods, Interval
-from sklearn.utils.validation import check_is_fitted, check_memory
+from sklearn.utils._param_validation import Interval
+from sklearn.utils.validation import check_is_fitted
 
-from ...._types import LLM, PromptOptimizer, RandomStateLike, TargetLike
-from .._base import check_texts
-from ..llm import PromptOptimizationMixin, ask_llm
+from ...._types import LLM, Array, PromptOptimizer, RandomStateLike
+from .._base import BaseTextGenerator
+from ..llm import PromptOptimizationMixin
 
 DEFAULT_TEMPLATE = (
     'Write {n_samples} new texts of the class "{label}". Each text must read like the examples below without copying '
@@ -26,7 +23,7 @@ DEFAULT_TEMPLATE = (
 TEMPLATE_FIELDS = {'label': 'class', 'examples': '- example', 'n_samples': 1}
 
 
-class PromptGenerator(PromptOptimizationMixin, BaseEstimator):
+class PromptGenerator(PromptOptimizationMixin, BaseTextGenerator):
     """Sample new texts of a class by prompting an LLM with real texts of the class.
 
     The generator is fitted on the real texts of one class, as `TextOverSampler` does for each class it oversamples.
@@ -114,15 +111,10 @@ class PromptGenerator(PromptOptimizationMixin, BaseEstimator):
 
     _template_fields: ClassVar[Mapping[str, object]] = TEMPLATE_FIELDS
     _parameter_constraints: ClassVar[dict[str, list[object]]] = {
-        'llm': [callable],
-        'template': [str, None],
+        **PromptOptimizationMixin._parameter_constraints,
+        **BaseTextGenerator._parameter_constraints,
         'n_seed_examples': [Interval(Integral, 1, None, closed='left')],
         'batch_size': [Interval(Integral, 1, None, closed='left')],
-        'max_calls': [Interval(Integral, 1, None, closed='left'), None],
-        'memory': [None, str, HasMethods(['cache'])],
-        'prompt_optimizer': [HasMethods(['step']), None],
-        'n_iterations': [Interval(Integral, 0, None, closed='left')],
-        'random_state': ['random_state'],
     }
 
     def __init__(
@@ -157,53 +149,14 @@ class PromptGenerator(PromptOptimizationMixin, BaseEstimator):
             n_samples=n_samples,
         )
 
-    def __sklearn_tags__(self: Self) -> Tags:
-        """Declare that the generator is fitted on a one-dimensional sequence of texts instead of a feature matrix."""
-        tags = super().__sklearn_tags__()
-        tags.input_tags.two_d_array = False
-        tags.input_tags.string = True
-        return tags
-
-    def _ask(self: Self, prompt: str, n_samples: int) -> list[str]:
-        """Ask the LLM, or the cache, for responses to the prompt."""
-        responses, n_calls = ask_llm(
-            self.llm,
-            prompt,
-            n_samples,
-            self._n_requests,
-            check_memory(self.memory),
-            self.n_calls_,
-            self.max_calls,
-        )
-        self.n_calls_: int = n_calls
-        self._n_requests += 1
-        return responses
+    def _fit(self: Self, y: Array) -> None:
+        """Keep the classes of the real texts, and start from the template."""
+        self.classes_ = np.unique(y)
+        self._start_prompts(DEFAULT_TEMPLATE)
 
     def _budget_spent(self: Self) -> bool:
         """Whether the LLM call budget is spent."""
         return self.max_calls is not None and self.n_calls_ >= self.max_calls
-
-    @_fit_context(prefer_skip_nested_validation=True)
-    def fit(self: Self, X: npt.ArrayLike, y: TargetLike) -> Self:
-        """Store the real texts and their classes.
-
-        Args:
-            X:
-                The real texts of a class, as a one-dimensional sequence of strings.
-
-            y:
-                The class label of each real text.
-
-        Returns:
-            The fitted generator.
-        """
-        self.texts_ = check_texts(X)
-        self.classes_ = np.unique(np.asarray(y))
-        self.random_state_ = check_random_state(self.random_state)
-        self.n_calls_ = 0
-        self._n_requests: int = 0
-        self._start_prompts(DEFAULT_TEMPLATE if self.template is None else self.template)
-        return self
 
     def round_size(self: Self, n_samples: int) -> int:
         """Return how many texts to write in a round with feedback, one batch while optimization steps remain.

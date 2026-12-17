@@ -5,26 +5,28 @@
 
 from __future__ import annotations
 
-from abc import abstractmethod
 from math import sqrt
-from numbers import Integral
 from typing import ClassVar, Self
 
+import numpy as np
 from imblearn.over_sampling import SMOTE
-from imblearn.over_sampling.base import BaseOverSampler
-from sklearn.base import clone
 from sklearn.cluster import KMeans, MiniBatchKMeans
 from sklearn.neighbors import NearestNeighbors
-from sklearn.utils._param_validation import Interval, RealNotInt
 
-from ...._types import Array, FeatureArray, RandomStateLike, SamplingStrategy
+from ...._types import RandomStateLike, SamplingStrategy
 from ..smote import GeometricSMOTE
-from ._cluster import BaseClusterOverSampler
+from ._base import CLUSTERER_SIZES, BaseClusterSMOTE
 from ._distribution import DensityDistributor
 from ._som import SOM
 
 
-class KMeansSMOTE(BaseClusterOverSampler):
+def _make_som(n_clusters: float | None, random_state: np.random.RandomState) -> SOM:
+    """Return a square self-organizing map of about the given number of clusters, or of the default size for `None`."""
+    side = None if n_clusters is None else round(sqrt(n_clusters))
+    return SOM(n_rows=side, n_columns=side, random_state=random_state)
+
+
+class KMeansSMOTE(BaseClusterSMOTE):
     """KMeans-SMOTE algorithm.
 
     Applies KMeans clustering to the input space before applying SMOTE. Read
@@ -187,16 +189,10 @@ class KMeansSMOTE(BaseClusterOverSampler):
         [(0, 597), (1, 597), (2, 597)]
     """
 
+    _clusterer_param: ClassVar[str] = 'kmeans_estimator'
     _parameter_constraints: ClassVar[dict[str, list[object]]] = {
-        **BaseClusterOverSampler._parameter_constraints,
-        'k_neighbors': SMOTE._parameter_constraints['k_neighbors'],
-        'kmeans_estimator': [
-            Interval(Integral, 1, None, closed='left'),
-            Interval(RealNotInt, 0.0, 1.0, closed='both'),
-            KMeans,
-            MiniBatchKMeans,
-            None,
-        ],
+        **BaseClusterSMOTE._parameter_constraints,
+        'kmeans_estimator': [*CLUSTERER_SIZES, KMeans, MiniBatchKMeans],
         'imbalance_ratio_threshold': DensityDistributor._parameter_constraints['filtering_threshold'],
         'distances_exponent': DensityDistributor._parameter_constraints['distances_exponent'],
     }
@@ -215,10 +211,10 @@ class KMeansSMOTE(BaseClusterOverSampler):
         super().__init__(
             sampling_strategy=sampling_strategy,
             random_state=random_state,
+            k_neighbors=k_neighbors,
             raise_error=raise_error,
             n_jobs=n_jobs,
         )
-        self.k_neighbors = k_neighbors
         self.kmeans_estimator = kmeans_estimator
         self.imbalance_ratio_threshold = imbalance_ratio_threshold
         self.distances_exponent = distances_exponent
@@ -227,113 +223,30 @@ class KMeansSMOTE(BaseClusterOverSampler):
         """Return that the sampler accepts sparse input, since SMOTE and k-means do."""
         return True
 
-    def _check_estimators(self: Self, X: FeatureArray, y: Array) -> Self:
-        """Check various estimators."""
-        # Check oversampler
-        self.oversampler_ = SMOTE(
+    def _make_oversampler(self: Self) -> SMOTE:
+        """Return SMOTE."""
+        return SMOTE(
             sampling_strategy=self.sampling_strategy,
             k_neighbors=self.k_neighbors,
             random_state=self.random_state_,
         )
 
-        # Check clusterer
-        if self.kmeans_estimator is None:
-            self.clusterer_ = MiniBatchKMeans(random_state=self.random_state_, n_init='auto')
-        elif isinstance(self.kmeans_estimator, KMeans | MiniBatchKMeans):
-            self.clusterer_ = clone(self.kmeans_estimator)
-        elif isinstance(self.kmeans_estimator, Integral):
-            self.clusterer_ = MiniBatchKMeans(
-                n_clusters=self.kmeans_estimator,
-                random_state=self.random_state_,
-                n_init='auto',
-            )
-        else:
-            n_clusters = round((X.shape[0] - 1) * self.kmeans_estimator + 1)
-            self.clusterer_ = MiniBatchKMeans(n_clusters=n_clusters, random_state=self.random_state, n_init='auto')
+    def _make_clusterer(self: Self, n_clusters: float | None) -> MiniBatchKMeans:
+        """Return mini-batch k-means, seeded by the parameter itself for a share of the samples."""
+        if n_clusters is None:
+            return MiniBatchKMeans(random_state=self.random_state_, n_init='auto')
+        random_state = self.random_state if isinstance(n_clusters, float) else self.random_state_
+        return MiniBatchKMeans(n_clusters=round(n_clusters), random_state=random_state, n_init='auto')
 
-        # Check distributor
-        self.distributor_ = DensityDistributor(
+    def _make_distributor(self: Self) -> DensityDistributor:
+        """Return the density distributor with the threshold and the exponent of the sampler."""
+        return DensityDistributor(
             filtering_threshold=self.imbalance_ratio_threshold,
             distances_exponent=self.distances_exponent,
         )
 
-        return self
 
-
-class BaseSOMO(BaseClusterOverSampler):
-    """Cluster with a self-organizing map before oversampling with a variant of SMOTE.
-
-    A subclass implements `_make_oversampler` and `_make_distributor`.
-    """
-
-    _parameter_constraints: ClassVar[dict[str, list[object]]] = {
-        **BaseClusterOverSampler._parameter_constraints,
-        'som_estimator': [
-            Interval(Integral, 1, None, closed='left'),
-            Interval(RealNotInt, 0.0, 1.0, closed='both'),
-            SOM,
-            None,
-        ],
-        'distribution_ratio': DensityDistributor._parameter_constraints['distribution_ratio'],
-    }
-
-    @abstractmethod
-    def __init__(
-        self: Self,
-        sampling_strategy: SamplingStrategy,
-        random_state: RandomStateLike,
-        k_neighbors: NearestNeighbors | int,
-        som_estimator: SOM | int | float | None,
-        distribution_ratio: float,
-        raise_error: bool,
-        n_jobs: int | None,
-    ) -> None:
-        super().__init__(
-            sampling_strategy=sampling_strategy,
-            random_state=random_state,
-            raise_error=raise_error,
-            n_jobs=n_jobs,
-        )
-        self.k_neighbors = k_neighbors
-        self.som_estimator = som_estimator
-        self.distribution_ratio = distribution_ratio
-
-    @abstractmethod
-    def _make_oversampler(self: Self) -> BaseOverSampler:
-        """Return the variant of SMOTE that runs inside and between clusters.
-
-        Returns:
-            The oversampler, with the sampling strategy and the random state of the sampler.
-        """
-
-    @abstractmethod
-    def _make_distributor(self: Self) -> DensityDistributor:
-        """Return the distributor of the samples across the clusters.
-
-        Returns:
-            The distributor.
-        """
-
-    def _make_clusterer(self: Self, n_samples: int) -> SOM:
-        """Return the self-organizing map, whose size follows the number or the share of clusters when given."""
-        if self.som_estimator is None:
-            return SOM(random_state=self.random_state_)
-        if isinstance(self.som_estimator, SOM):
-            return clone(self.som_estimator)
-        is_number = isinstance(self.som_estimator, Integral)
-        n_clusters = self.som_estimator if is_number else (n_samples - 1) * self.som_estimator + 1
-        n = round(sqrt(n_clusters))
-        return SOM(n_columns=n, n_rows=n, random_state=self.random_state_)
-
-    def _check_estimators(self: Self, X: FeatureArray, y: Array) -> Self:
-        """Set the oversampler, the self-organizing map, and the distributor."""
-        self.oversampler_ = self._make_oversampler()
-        self.clusterer_ = self._make_clusterer(X.shape[0])
-        self.distributor_ = self._make_distributor()
-        return self
-
-
-class SOMO(BaseSOMO):
+class SOMO(BaseClusterSMOTE):
     """SOMO algorithm.
 
     Applies the SOM algorithm to the input space before applying SMOTE. Read
@@ -455,9 +368,11 @@ class SOMO(BaseSOMO):
         [(0, 450), (1, 450)]
     """
 
+    _clusterer_param: ClassVar[str] = 'som_estimator'
     _parameter_constraints: ClassVar[dict[str, list[object]]] = {
-        **BaseSOMO._parameter_constraints,
-        'k_neighbors': SMOTE._parameter_constraints['k_neighbors'],
+        **BaseClusterSMOTE._parameter_constraints,
+        'som_estimator': [*CLUSTERER_SIZES, SOM],
+        'distribution_ratio': DensityDistributor._parameter_constraints['distribution_ratio'],
     }
 
     def __init__(
@@ -474,30 +389,26 @@ class SOMO(BaseSOMO):
             sampling_strategy=sampling_strategy,
             random_state=random_state,
             k_neighbors=k_neighbors,
-            som_estimator=som_estimator,
-            distribution_ratio=distribution_ratio,
             raise_error=raise_error,
             n_jobs=n_jobs,
         )
+        self.som_estimator = som_estimator
+        self.distribution_ratio = distribution_ratio
 
     def _make_oversampler(self: Self) -> SMOTE:
-        """Return SMOTE.
-
-        Returns:
-            The oversampler, with the sampling strategy and the random state of the sampler.
-        """
+        """Return SMOTE."""
         return SMOTE(
             sampling_strategy=self.sampling_strategy,
             k_neighbors=self.k_neighbors,
             random_state=self.random_state_,
         )
 
-    def _make_distributor(self: Self) -> DensityDistributor:
-        """Return the distributor with the fixed threshold and exponent of SOMO.
+    def _make_clusterer(self: Self, n_clusters: float | None) -> SOM:
+        """Return the self-organizing map."""
+        return _make_som(n_clusters, self.random_state_)
 
-        Returns:
-            The distributor.
-        """
+    def _make_distributor(self: Self) -> DensityDistributor:
+        """Return the distributor with the fixed threshold and exponent of SOMO."""
         return DensityDistributor(
             distribution_ratio=self.distribution_ratio,
             filtering_threshold=1,
@@ -505,7 +416,7 @@ class SOMO(BaseSOMO):
         )
 
 
-class GeometricSOMO(BaseSOMO):
+class GeometricSOMO(BaseClusterSMOTE):
     """Geometric SOMO algorithm.
 
     Applies the SOM algorithm to the input space before applying Geometric
@@ -662,8 +573,11 @@ class GeometricSOMO(BaseSOMO):
         [(0, 450), (1, 450)]
     """
 
+    _clusterer_param: ClassVar[str] = 'som_estimator'
     _parameter_constraints: ClassVar[dict[str, list[object]]] = {
-        **BaseSOMO._parameter_constraints,
+        **BaseClusterSMOTE._parameter_constraints,
+        'som_estimator': [*CLUSTERER_SIZES, SOM],
+        'distribution_ratio': DensityDistributor._parameter_constraints['distribution_ratio'],
         'k_neighbors': GeometricSMOTE._parameter_constraints['k_neighbors'],
         'truncation_factor': GeometricSMOTE._parameter_constraints['truncation_factor'],
         'deformation_factor': GeometricSMOTE._parameter_constraints['deformation_factor'],
@@ -691,11 +605,11 @@ class GeometricSOMO(BaseSOMO):
             sampling_strategy=sampling_strategy,
             random_state=random_state,
             k_neighbors=k_neighbors,
-            som_estimator=som_estimator,
-            distribution_ratio=distribution_ratio,
             raise_error=raise_error,
             n_jobs=n_jobs,
         )
+        self.som_estimator = som_estimator
+        self.distribution_ratio = distribution_ratio
         self.truncation_factor = truncation_factor
         self.deformation_factor = deformation_factor
         self.selection_strategy = selection_strategy
@@ -703,11 +617,7 @@ class GeometricSOMO(BaseSOMO):
         self.distances_exponent = distances_exponent
 
     def _make_oversampler(self: Self) -> GeometricSMOTE:
-        """Return Geometric SMOTE.
-
-        Returns:
-            The oversampler, with the sampling strategy and the random state of the sampler.
-        """
+        """Return Geometric SMOTE."""
         return GeometricSMOTE(
             sampling_strategy=self.sampling_strategy,
             k_neighbors=self.k_neighbors,
@@ -717,12 +627,12 @@ class GeometricSOMO(BaseSOMO):
             random_state=self.random_state_,
         )
 
-    def _make_distributor(self: Self) -> DensityDistributor:
-        """Return the distributor with the threshold and the exponent of the sampler.
+    def _make_clusterer(self: Self, n_clusters: float | None) -> SOM:
+        """Return the self-organizing map."""
+        return _make_som(n_clusters, self.random_state_)
 
-        Returns:
-            The distributor.
-        """
+    def _make_distributor(self: Self) -> DensityDistributor:
+        """Return the distributor with the threshold and the exponent of the sampler."""
         return DensityDistributor(
             filtering_threshold=self.imbalance_ratio_threshold,
             distances_exponent=self.distances_exponent,

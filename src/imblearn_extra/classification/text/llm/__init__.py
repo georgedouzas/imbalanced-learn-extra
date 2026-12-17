@@ -14,10 +14,11 @@ a critique of the feedback of a round, written by a caller-supplied LLM.
 an LLM generator of a class and steps its prompt optimizer from it.
 """
 
-from ._base import PromptOptimizationMixin, ask_llm, check_strings, check_template, template_fields
+from ._base import LLMMixin, PromptOptimizationMixin, ask_llm, check_strings, check_template, template_fields
 from ._optimizer import TextualGradientOptimizer
 
 __all__: list[str] = [
+    'LLMMixin',
     'PromptOptimizationMixin',
     'TextualGradientOptimizer',
     'ask_llm',

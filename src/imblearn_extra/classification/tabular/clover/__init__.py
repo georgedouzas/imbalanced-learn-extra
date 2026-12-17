@@ -17,15 +17,16 @@ clusterer, and distributor.
 - [`BaseDistributor`][imblearn_extra.classification.tabular.clover.BaseDistributor]: base class for custom distributors.
 """
 
-from ._cluster import (
-    ClusterOverSampler,
+from ._base import (
+    BaseDistributor,
     clone_modify,
     extract_inter_data,
     extract_intra_data,
     generate_in_cluster,
     modify_nn,
 )
-from ._distribution import BaseDistributor, DensityDistributor
+from ._cluster import ClusterOverSampler
+from ._distribution import DensityDistributor
 from ._smote import SOMO, GeometricSOMO, KMeansSMOTE
 from ._som import SOM, generate_labels_mapping
 

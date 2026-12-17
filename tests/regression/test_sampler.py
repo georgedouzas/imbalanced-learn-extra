@@ -1,4 +1,4 @@
-"""Test the regression oversampler."""
+"""Test the relevance of continuous targets and the regression oversampler."""
 
 from collections import Counter
 
@@ -9,12 +9,14 @@ from imblearn.pipeline import make_pipeline as make_imblearn_pipeline
 from imblearn.utils.estimator_checks import parametrize_with_checks as parametrize_with_imblearn_checks
 from sklearn.base import clone
 from sklearn.datasets import make_classification
+from sklearn.exceptions import NotFittedError
 from sklearn.frozen import FrozenEstimator
 from sklearn.linear_model import LinearRegression
 from sklearn.model_selection import cross_val_score
 from sklearn.neighbors import KNeighborsRegressor
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import FunctionTransformer
+from sklearn.utils._param_validation import InvalidParameterError
 from sklearn.utils.estimator_checks import parametrize_with_checks
 
 from imblearn_extra.classification.tabular.smote import GeometricSMOTE
@@ -35,6 +37,20 @@ FOLD_Y = np.concatenate([np.linspace(0, 10, 60), np.linspace(30, 31, 10)])
 FOLD_X = (FOLD_Y + RNG.normal(size=FOLD_Y.size)).reshape(-1, 1)
 FOLD_TRAIN = np.concatenate([np.arange(0, 60, 4), np.arange(60, 70)])
 FOLD_TEST = np.setdiff1d(np.arange(FOLD_Y.size), FOLD_TRAIN)
+OUTLIER_Y = np.concatenate([[-30.0, -20.0], np.linspace(-5, 5, 21), [20.0, 30.0]])
+Y_WITHOUT_OUTLIERS = np.linspace(-5, 5, 21)
+OUTLIER_MEDIAN = 0.0
+ADJACENT = 5.0
+HALFWAY = 2.5
+OUTLIER = 20.0
+OUTLIER_X = OUTLIER_Y.reshape(-1, 1)
+LOWER_RARE, UPPER_RARE = [0, 1], [23, 24]
+N_NORMAL = 21
+
+
+def outlier_relevance(y):
+    """Return relevance 1 for the outliers and 0 for the other values."""
+    return (np.abs(y) >= OUTLIER).astype(float)
 
 
 def resample(oversampler, **params):
@@ -67,6 +83,86 @@ class WordCounts:
 def llm(prompt, n_samples):
     """Write new great reviews."""
     return [f'great film {index}' for index in range(n_samples)]
+
+
+def test_relevance_both_extremes():
+    """Test that the median has relevance 0 and the values beyond the adjacent values relevance 1."""
+    relevance = BoxPlotRelevance('both').fit_transform(OUTLIER_Y)
+    assert relevance[OUTLIER_Y == OUTLIER_MEDIAN] == 0
+    assert np.all(relevance[np.abs(OUTLIER_Y) >= ADJACENT] == 1)
+    assert np.all((relevance >= 0) & (relevance <= 1))
+
+
+@pytest.mark.parametrize(
+    ('extremes', 'other_side'),
+    [('upper', OUTLIER_Y < OUTLIER_MEDIAN), ('lower', OUTLIER_Y > OUTLIER_MEDIAN)],
+)
+def test_relevance_one_extreme(extremes, other_side):
+    """Test that the values on the other side of the median have relevance 0."""
+    relevance = BoxPlotRelevance(extremes).fit_transform(OUTLIER_Y)
+    assert np.all(relevance[other_side] == 0)
+    assert relevance[~other_side].max() == 1
+
+
+def test_relevance_hermite_step():
+    """Test that the relevance is a cubic Hermite step with zero slopes from the median to the adjacent value."""
+    relevance = BoxPlotRelevance('upper').fit_transform(OUTLIER_Y)
+    assert relevance[OUTLIER_Y == HALFWAY] == pytest.approx(0.5)
+
+
+def test_relevance_without_outliers():
+    """Test that a side of the median without values beyond its adjacent value is not extreme."""
+    relevance = BoxPlotRelevance('both').fit(Y_WITHOUT_OUTLIERS)
+    assert relevance.lower_ is None
+    assert relevance.upper_ is None
+    assert np.all(relevance.transform(Y_WITHOUT_OUTLIERS) == 0)
+
+
+@pytest.mark.parametrize(
+    ('extremes', 'lower', 'upper'),
+    [('both', -ADJACENT, ADJACENT), ('upper', None, ADJACENT), ('lower', -ADJACENT, None)],
+)
+def test_fitted_control_points(extremes, lower, upper):
+    """Test that fit learns the median and the adjacent values of the extremes in use."""
+    relevance = BoxPlotRelevance(extremes).fit(OUTLIER_Y)
+    assert relevance.median_ == OUTLIER_MEDIAN
+    assert relevance.lower_ == lower
+    assert relevance.upper_ == upper
+
+
+def test_transform_uses_fitted_control_points():
+    """Test that a subset without outliers gets the relevance its values have in the fitted target."""
+    relevance = BoxPlotRelevance().fit(OUTLIER_Y)
+    is_subset = np.abs(OUTLIER_Y) <= ADJACENT
+    assert np.array_equal(relevance.transform(OUTLIER_Y[is_subset]), relevance.transform(OUTLIER_Y)[is_subset])
+    assert relevance.transform(OUTLIER_Y[is_subset]).max() == 1
+
+
+def test_unfitted_and_cloned():
+    """Test that transform requires a fit and that a clone keeps the parameters only."""
+    relevance = BoxPlotRelevance('upper')
+    with pytest.raises(NotFittedError):
+        relevance.transform(OUTLIER_Y)
+    cloned = clone(relevance.fit(OUTLIER_Y))
+    assert cloned.get_params() == {'extremes': 'upper'}
+    assert not hasattr(cloned, 'median_')
+
+
+def test_invalid_extremes():
+    """Test that an unknown extreme is rejected."""
+    with pytest.raises(InvalidParameterError):
+        BoxPlotRelevance('middle').fit(OUTLIER_Y)
+
+
+def test_bins_by_increasing_target():
+    """Test that the normal samples form bin 0 and each region of rare values a bin, by increasing target."""
+    sampler = RegressionOverSampler(RandomOverSampler(random_state=0), relevance=outlier_relevance)
+    sampler.fit_resample(OUTLIER_X, OUTLIER_Y)
+    assert sampler.bins_.tolist() == [[-5, 5], [-30, -20], [20, 30]]
+    assert sampler.sampling_strategy_ == {1: N_NORMAL - 2, 2: N_NORMAL - 2}
+    drawn = sampler.oversampler_.sample_indices_[OUTLIER_Y.size :]
+    assert set(drawn) == {*LOWER_RARE, *UPPER_RARE}
+    assert np.isin(drawn, LOWER_RARE).sum() == N_NORMAL - 2
 
 
 @pytest.mark.parametrize('oversampler', OVERSAMPLERS[:3])

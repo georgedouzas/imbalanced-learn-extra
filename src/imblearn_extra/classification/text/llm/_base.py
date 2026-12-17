@@ -4,11 +4,14 @@
 # License: MIT
 
 from collections.abc import Mapping
+from numbers import Integral
 from string import Formatter
 from typing import Any, ClassVar, Self
 
 from joblib import Memory
 from sklearn.base import clone
+from sklearn.utils._param_validation import HasMethods, Interval
+from sklearn.utils.validation import check_memory
 
 from ...._types import LLM, PromptOptimizer
 from ....errors import CallBudgetExhaustedError, InvalidOutputError, InvalidTemplateError
@@ -155,7 +158,42 @@ def check_template(template: str, fields: Mapping[str, object]) -> None:
         raise InvalidTemplateError(error_msg)
 
 
-class PromptOptimizationMixin:
+class LLMMixin:
+    """Call the LLM of an estimator within its budget of calls and through its cache.
+
+    A subclass has the parameters `llm`, `template`, `max_calls`, and `memory`, and calls `_start_calls` before the
+    first request.
+    """
+
+    _parameter_constraints: ClassVar[dict[str, list[object]]] = {
+        'llm': [callable],
+        'template': [str, None],
+        'max_calls': [Interval(Integral, 1, None, closed='left'), None],
+        'memory': [None, str, HasMethods(['cache'])],
+    }
+    llm: LLM
+    template: str | None
+    max_calls: int | None
+    memory: str | Memory | None
+    n_calls_: int
+    _n_requests: int
+
+    def _start_calls(self: Self) -> None:
+        """Reset the number of calls and of requests."""
+        self.n_calls_ = 0
+        self._n_requests = 0
+
+    def _ask(self: Self, prompt: str, n_samples: int) -> list[str]:
+        """Return the responses to a prompt, from the LLM or the cache."""
+        memory = check_memory(self.memory)
+        request = self._n_requests
+        responses, n_calls = ask_llm(self.llm, prompt, n_samples, request, memory, self.n_calls_, self.max_calls)
+        self.n_calls_ = n_calls
+        self._n_requests += 1
+        return responses
+
+
+class PromptOptimizationMixin(LLMMixin):
     """Keep the best-scoring prompt template of an LLM generator and step its prompt optimizer from it.
 
     A subclass has the parameters `prompt_optimizer` and `n_iterations`, keeps one record per scored prompt in
@@ -167,6 +205,11 @@ class PromptOptimizationMixin:
     """
 
     _template_fields: ClassVar[Mapping[str, object]]
+    _parameter_constraints: ClassVar[dict[str, list[object]]] = {
+        **LLMMixin._parameter_constraints,
+        'prompt_optimizer': [HasMethods(['step']), None],
+        'n_iterations': [Interval(Integral, 0, None, closed='left')],
+    }
     prompt_optimizer: PromptOptimizer | None
     prompt_optimizer_: PromptOptimizer | None
     n_iterations: int
@@ -175,14 +218,16 @@ class PromptOptimizationMixin:
     _template: str
     _n_steps: int
 
-    def _start_prompts(self: Self, template: str) -> None:
-        """Check the template, clone the optimizer, and start from the template with an empty history."""
+    def _start_prompts(self: Self, default_template: str) -> None:
+        """Check the template, clone the optimizer, and start from the template with no history and no calls."""
+        template = default_template if self.template is None else self.template
         check_template(template, self._template_fields)
         self.prompt_optimizer_ = None if self.prompt_optimizer is None else clone(self.prompt_optimizer, safe=False)
         self.prompt_ = template
         self._template = template
         self.history_ = []
         self._n_steps = 0
+        self._start_calls()
 
     def _steps_remain(self: Self) -> bool:
         """Return whether the optimizer has steps left."""

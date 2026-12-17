@@ -7,7 +7,6 @@ classes, and gives continuous targets to the synthetic samples.
 on the whole target.
 """
 
-from ._relevance import BoxPlotRelevance
-from ._sampler import RegressionOverSampler
+from ._sampler import BoxPlotRelevance, RegressionOverSampler
 
 __all__: list[str] = ['BoxPlotRelevance', 'RegressionOverSampler']

@@ -19,7 +19,7 @@ SHALL append the number of samples the strategy asks for, drawn from that clone.
 #### Scenario: Missing protocol
 
 - **WHEN** the generator lacks `fit` or `sample`
-- **THEN** a named error says which method is missing
+- **THEN** `InvalidParameterError` is raised, naming `generator` and the methods it must have
 
 #### Scenario: Conditional generator
 

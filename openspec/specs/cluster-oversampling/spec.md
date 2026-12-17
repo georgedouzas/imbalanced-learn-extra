@@ -43,7 +43,7 @@ The clustering-based samplers SHALL return the input unchanged when the strategy
 
 ### Requirement: Reproducible from the sampler's random state
 
-`ClusterOverSampler` and its subclasses SHALL return identical output for identical data and `random_state`, seeding
+Every clustering-based sampler SHALL return identical output for identical data and `random_state`, seeding
 the inner clusterer, oversampler, and fallback oversampler from `random_state_` when they have no seed.
 
 #### Scenario: Unseeded inner estimators
@@ -102,16 +102,6 @@ original features of each cluster to the oversampler, returning samples in the o
   mixed data
 - **THEN** it returns the original columns with synthetic rows whose category column holds observed categories
 
-### Requirement: Pipeline oversampler is deprecated
-
-`ClusterOverSampler` SHALL emit a `FutureWarning` when `oversampler` is a `Pipeline`, naming the `transformer`
-parameter.
-
-#### Scenario: Pipeline passed
-
-- **WHEN** `oversampler=make_pipeline(StandardScaler(), SMOTE())`
-- **THEN** a `FutureWarning` points to `transformer`
-
 ### Requirement: Distributor interface
 
 `ClusterOverSampler` SHALL accept as `distributor` an estimator with `fit(X, y, labels, neighbors)` that stores the
@@ -139,3 +129,29 @@ synthetic samples SHALL be drawn with the seed of each cluster job, so they need
 - **WHEN** `SMOTE(random_state=5)` and `ClusterOverSampler(SMOTE(random_state=5), clusterer=None)` resample the same
   multi-class data
 - **THEN** both return the original samples first and identical resampled targets
+
+### Requirement: Ready-made samplers are not wrappers
+
+`KMeansSMOTE`, `SOMO`, and `GeometricSOMO` SHALL expose only the parameters they use, and SHALL NOT be instances of
+`ClusterOverSampler`.
+
+#### Scenario: Not an instance of the wrapper
+
+- **WHEN** a user checks `isinstance(KMeansSMOTE(), ClusterOverSampler)`
+- **THEN** the result is `False`, and every name in `KMeansSMOTE().get_params()` is a parameter of its constructor
+
+### Requirement: Pipeline as the oversampler
+
+`ClusterOverSampler` SHALL accept an imbalanced-learn `Pipeline` as `oversampler` without a warning. It SHALL cluster
+the data as without a pipeline, SHALL generate the samples of each cluster with the last step on the data transformed by
+the earlier steps, and SHALL return the original and synthetic samples in the transformed space.
+
+#### Scenario: Samples in the transformed space
+
+- **WHEN** `ClusterOverSampler(make_pipeline(StandardScaler(), SMOTE()), KMeans(3)).fit_resample(X, y)` runs
+- **THEN** no warning is raised, the clusters are those of `X`, and the first rows of the output equal the scaled `X`
+
+#### Scenario: The steps of the caller stay unfitted
+
+- **WHEN** the same sampler runs with a `StandardScaler` the caller holds
+- **THEN** that `StandardScaler` is not fitted

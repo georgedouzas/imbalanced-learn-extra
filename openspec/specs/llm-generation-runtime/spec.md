@@ -37,3 +37,13 @@ each response keyed by the prompt, the number of samples, and the request number
 
 - **WHEN** a sampler runs twice with the same data, `random_state`, and the same `memory`
 - **THEN** the second run makes no LLM call and returns the same output
+
+### Requirement: Call budget per fit
+
+The budget of `max_calls` SHALL start again at every fit of the estimator that uses the LLM component.
+
+#### Scenario: Refit after the budget is spent
+
+- **WHEN** an `InterpolationGenerator` whose decoder has `max_calls=3` spends its budget, is fitted again, and samples
+  three texts
+- **THEN** the three calls are made and no `CallBudgetExhaustedError` is raised

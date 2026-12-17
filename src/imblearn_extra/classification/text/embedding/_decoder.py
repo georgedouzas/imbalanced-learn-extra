@@ -4,16 +4,13 @@
 # License: MIT
 
 from collections.abc import Sequence
-from numbers import Integral
-from typing import ClassVar, Self
+from typing import Self
 
 from joblib import Memory
 from sklearn.base import BaseEstimator
-from sklearn.utils._param_validation import HasMethods, Interval
-from sklearn.utils.validation import check_memory
 
 from ...._types import LLM
-from ..llm import ask_llm, check_template
+from ..llm import LLMMixin, check_template
 
 DEFAULT_TEMPLATE = (
     'Write one new text that blends the texts below, taking from each in proportion to its weight, so that it reads '
@@ -22,7 +19,7 @@ DEFAULT_TEMPLATE = (
 TEMPLATE_FIELDS = {'parents': '- (weight 1.00) text'}
 
 
-class InterpolationPromptDecoder(BaseEstimator):
+class InterpolationPromptDecoder(LLMMixin, BaseEstimator):
     """Decode a synthetic embedding by asking an LLM for a text that blends the texts of its parents.
 
     `InterpolationGenerator` passes the texts of the real parents of a synthetic point and their interpolation weights.
@@ -59,13 +56,6 @@ class InterpolationPromptDecoder(BaseEstimator):
         >>> decoder.decode(['a good movie', 'a dull movie'], [0.7, 0.3])
         'a fairly good movie'
     """
-
-    _parameter_constraints: ClassVar[dict[str, list[object]]] = {
-        'llm': [callable],
-        'template': [str, None],
-        'max_calls': [Interval(Integral, 1, None, closed='left'), None],
-        'memory': [None, str, HasMethods(['cache'])],
-    }
 
     def __init__(
         self: Self,
@@ -112,16 +102,6 @@ class InterpolationPromptDecoder(BaseEstimator):
         """
         self._validate_params()
         if not hasattr(self, 'n_calls_'):
-            self.n_calls_ = 0
-            self._n_requests = 0
-        responses, self.n_calls_ = ask_llm(
-            self.llm,
-            self.prompt(parents, weights),
-            1,
-            self._n_requests,
-            check_memory(self.memory),
-            self.n_calls_,
-            self.max_calls,
-        )
-        self._n_requests += 1
+            self._start_calls()
+        responses = self._ask(self.prompt(parents, weights), 1)
         return responses[0].strip() if responses else ''

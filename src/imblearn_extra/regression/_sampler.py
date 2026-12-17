@@ -1,27 +1,55 @@
-"""Convert any oversampler into a regression oversampler."""
+"""Compute the relevance of a continuous target, and convert any oversampler into a regression oversampler."""
 
 # Author: Georgios Douzas <gdouzas@icloud.com>
 # License: MIT
 
-from collections.abc import Callable
 from numbers import Real
 from typing import ClassVar, Self
 
 import numpy as np
 from imblearn.over_sampling.base import BaseOverSampler
-from imblearn.utils import check_sampling_strategy
 from sklearn.base import BaseEstimator, clone
 from sklearn.exceptions import NotFittedError
 from sklearn.neighbors import KNeighborsRegressor
-from sklearn.utils import Tags, _safe_indexing, check_consistent_length, check_random_state, get_tags
+from sklearn.utils import _safe_indexing
 from sklearn.utils._param_validation import HasMethods, Interval, StrOptions
-from sklearn.utils.validation import _num_samples, check_array, check_is_fitted
+from sklearn.utils.validation import check_is_fitted
 
-from .._types import Array, FeatureLike, FloatArray, IntArray, RandomStateLike, Relevance, TargetLike
-from ..utils import seed_unseeded
-from ._relevance import BoxPlotRelevance, make_bins
+from .._types import FeatureLike, FloatArray, IntArray, RandomStateLike, Relevance, SamplingStrategy
+from ._base import BaseRegressionOverSampler, BaseRelevance
 
-MAX_LABEL_VALUES = 2
+
+def _side_relevance(y: FloatArray, median: float, adjacent: float) -> FloatArray:
+    """Return the relevance on one side of the median, a cubic Hermite step with zero slopes from 0 to 1."""
+    if adjacent == median:
+        return (y != median).astype(float)
+    t = np.clip((y - median) / (adjacent - median), 0, 1)
+    return t**2 * (3 - 2 * t)
+
+
+def _make_bins(y: FloatArray, is_rare: np.ndarray) -> tuple[IntArray, FloatArray]:
+    """Label each sample with its bin and return the target range of each bin.
+
+    The normal samples form bin 0. Rare values that are consecutive when the target is sorted form one rare bin, and
+    the rare bins are labeled 1, 2, and so on by increasing target.
+
+    Args:
+        y:
+            The target values.
+
+        is_rare:
+            Whether each sample is rare.
+
+    Returns:
+        The bin of each sample, and the minimum and maximum target of each bin, one row per bin label.
+    """
+    values = np.unique(y)
+    rare_values = np.isin(values, y[is_rare]) & ~np.isin(values, y[~is_rare])
+    starts = rare_values & ~np.concatenate([[False], rare_values[:-1]])
+    value_bins = np.where(rare_values, np.cumsum(starts), 0)
+    bins = value_bins[np.searchsorted(values, y)]
+    ranges = np.array([[y[bins == label].min(), y[bins == label].max()] for label in range(value_bins.max() + 1)])
+    return bins, ranges
 
 
 def _parent_targets(y: FloatArray, parents: IntArray, distances: FloatArray) -> FloatArray:
@@ -32,7 +60,76 @@ def _parent_targets(y: FloatArray, parents: IntArray, distances: FloatArray) -> 
     return np.where(total > 0, weighted, (first + second) / 2)
 
 
-class RegressionOverSampler(BaseOverSampler):
+class BoxPlotRelevance(BaseRelevance):
+    """Compute the relevance of continuous target values with the automatic box-plot method of Ribeiro (2011).
+
+    The relevance is 0 at the median and 1 at and beyond the adjacent values of the box plot, the most extreme values
+    within 1.5 interquartile ranges of the quartiles. Between them, it follows a piecewise cubic Hermite interpolation
+    with zero slopes at the control points. As in the `phi.control` function of the UBL R package, a side of the median
+    is extreme only when the fitted target has values beyond its adjacent value, so a side without outliers gets
+    relevance 0.
+
+    The control points are learned by `fit` and used by `transform`, so a relevance fitted on the whole target gives
+    every subset of it, such as a cross-validation fold, the relevance it has in the whole target. Wrap it in
+    scikit-learn's `FrozenEstimator` to pass it fitted to
+    [`RegressionOverSampler`][imblearn_extra.regression.RegressionOverSampler].
+
+    Args:
+        extremes:
+            The extremes to make relevant, `'both'`, `'upper'`, or `'lower'`. Values on the other side of the median
+            get relevance 0.
+
+    Attributes:
+        median_ (float):
+            The median of the fitted target.
+
+        lower_ (float | None):
+            The lower adjacent value of the fitted target, or `None` when the lower side is not extreme.
+
+        upper_ (float | None):
+            The upper adjacent value of the fitted target, or `None` when the upper side is not extreme.
+
+    Examples:
+        >>> import numpy as np
+        >>> from imblearn_extra.regression import BoxPlotRelevance
+        >>> y = np.array([0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 30.0])
+        >>> relevance = BoxPlotRelevance(extremes='upper').fit(y)
+        >>> relevance.median_, relevance.lower_, relevance.upper_
+        (4.5, None, 8.0)
+        >>> relevance.transform(np.array([4.5, 6.25, 8.0, 30.0]))
+        array([0. , 0.5, 1. , 1. ])
+    """
+
+    _parameter_constraints: ClassVar[dict[str, list[object]]] = {
+        'extremes': [StrOptions({'both', 'upper', 'lower'})],
+    }
+
+    def __init__(self: Self, extremes: str = 'both') -> None:
+        self.extremes = extremes
+
+    def _fit(self: Self, y: FloatArray) -> None:
+        """Learn the median and the adjacent values of the extremes of the target."""
+        q1, median, q3 = np.percentile(y, [25, 50, 75])
+        iqr = q3 - q1
+        lower = y[y >= q1 - 1.5 * iqr].min()
+        upper = y[y <= q3 + 1.5 * iqr].max()
+        self.median_ = float(median)
+        self.lower_ = float(lower) if self.extremes in ('both', 'lower') and lower > y.min() else None
+        self.upper_ = float(upper) if self.extremes in ('both', 'upper') and upper < y.max() else None
+
+    def _transform(self: Self, y: FloatArray) -> FloatArray:
+        """Return the relevance of each target value with the fitted control points."""
+        relevance = np.zeros_like(y)
+        if self.upper_ is not None:
+            is_upper = y > self.median_
+            relevance[is_upper] = _side_relevance(y[is_upper], self.median_, self.upper_)
+        if self.lower_ is not None:
+            is_lower = y < self.median_
+            relevance[is_lower] = _side_relevance(y[is_lower], self.median_, self.lower_)
+        return relevance
+
+
+class RegressionOverSampler(BaseRegressionOverSampler):
     """Convert any oversampler into a regression oversampler.
 
     For a continuous target, the sampler computes the relevance of each target value, marks as rare the samples with
@@ -116,9 +213,7 @@ class RegressionOverSampler(BaseOverSampler):
     """
 
     _parameter_constraints: ClassVar[dict[str, list[object]]] = {
-        **BaseOverSampler._parameter_constraints,
-        'sampling_strategy': [*BaseOverSampler._parameter_constraints['sampling_strategy'], None],
-        'oversampler': [HasMethods(['fit_resample'])],
+        **BaseRegressionOverSampler._parameter_constraints,
         'relevance': [HasMethods(['fit', 'transform']), callable, None],
         'extremes': [StrOptions({'both', 'upper', 'lower'})],
         'relevance_threshold': [Interval(Real, 0, 1, closed='right')],
@@ -128,26 +223,18 @@ class RegressionOverSampler(BaseOverSampler):
     def __init__(
         self: Self,
         oversampler: BaseOverSampler,
-        sampling_strategy: dict[int, int] | str | float | Callable[..., dict[int, int]] | None = None,
+        sampling_strategy: SamplingStrategy | None = None,
         relevance: BaseEstimator | Relevance | None = None,
         extremes: str = 'both',
         relevance_threshold: float = 0.8,
         regressor: BaseEstimator | None = None,
         random_state: RandomStateLike = None,
     ) -> None:
-        super().__init__(sampling_strategy=sampling_strategy)
-        self.oversampler = oversampler
+        super().__init__(oversampler=oversampler, sampling_strategy=sampling_strategy, random_state=random_state)
         self.relevance = relevance
         self.extremes = extremes
         self.relevance_threshold = relevance_threshold
         self.regressor = regressor
-        self.random_state = random_state
-
-    def __sklearn_tags__(self: Self) -> Tags:
-        """Take the input tags of the oversampler."""
-        tags = super().__sklearn_tags__()
-        tags.input_tags = get_tags(self.oversampler).input_tags
-        return tags
 
     def _relevance(self: Self, y: FloatArray) -> FloatArray:
         """Return the relevance of each target value and check it lies in [0, 1]."""
@@ -165,17 +252,19 @@ class RegressionOverSampler(BaseOverSampler):
             raise ValueError(error_msg)
         return relevance
 
-    def _bin_sampling_strategy(self: Self, bins: IntArray) -> dict[int, int]:
-        """Return the number of samples to generate per bin, with the normal bin as the majority."""
-        counts = np.bincount(bins)
-        if isinstance(self.sampling_strategy, Real) or self.sampling_strategy in (None, 'auto', 'not majority'):
-            ratio = float(self.sampling_strategy) if isinstance(self.sampling_strategy, Real) else 1.0
-            target = int(ratio * counts[0])
-            return {label: max(target - int(counts[label]), 0) for label in range(1, counts.size)}
-        return {
-            int(label): n_samples
-            for label, n_samples in check_sampling_strategy(self.sampling_strategy, bins, 'over-sampling').items()
-        }
+    def _discretize(self: Self, y: FloatArray) -> IntArray:
+        """Return the bin of each target value, one rare bin per region of consecutive relevant values."""
+        self.relevance_ = self._relevance(y)
+        is_rare = self.relevance_ >= self.relevance_threshold
+        if not is_rare.any() or is_rare.all():
+            error_msg = (
+                'No target value is rare. Lower `relevance_threshold`.'
+                if not is_rare.any()
+                else 'Every target value is rare. Raise `relevance_threshold`.'
+            )
+            raise ValueError(error_msg)
+        bins, self.bins_ = _make_bins(y, is_rare)
+        return bins
 
     def _synthetic_targets(
         self: Self,
@@ -204,81 +293,3 @@ class RegressionOverSampler(BaseOverSampler):
             predictions = self.regressors_[int(label)].predict(_safe_indexing(X_new, is_new))
             y_new[is_new] = np.clip(predictions, low, high)
         return y_new
-
-    def _resample_continuous(self: Self, X: FeatureLike, y: FloatArray) -> tuple[FeatureLike, FloatArray]:
-        """Resample the bins of a continuous target and give continuous targets to the synthetic samples."""
-        self.relevance_ = self._relevance(y)
-        is_rare = self.relevance_ >= self.relevance_threshold
-        if not is_rare.any() or is_rare.all():
-            error_msg = (
-                'No target value is rare. Lower `relevance_threshold`.'
-                if not is_rare.any()
-                else 'Every target value is rare. Raise `relevance_threshold`.'
-            )
-            raise ValueError(error_msg)
-        bins, self.bins_ = make_bins(y, is_rare)
-        self.sampling_strategy_ = self._bin_sampling_strategy(bins)
-        counts = np.bincount(bins)
-        targets = {label: int(counts[label]) + n_samples for label, n_samples in self.sampling_strategy_.items()}
-        self.oversampler_ = seed_unseeded(clone(self.oversampler), check_random_state(self.random_state))
-        self.oversampler_.set_params(sampling_strategy=targets)
-        X_resampled, bins_resampled = self.oversampler_.fit_resample(X, bins)
-        new = np.arange(bins.size, _num_samples(X_resampled))
-        X_new, bins_new = _safe_indexing(X_resampled, new), np.asarray(bins_resampled)[new]
-        y_new = self._synthetic_targets(X, y, bins, X_new, bins_new)
-        return X_resampled, np.concatenate([y, y_new])
-
-    def _fit_resample(self: Self, X: FeatureLike, y: TargetLike) -> tuple[FeatureLike, Array]:
-        """Resample a continuous target by bins, or pass class labels to the oversampler."""
-        check_consistent_length(X, y)
-        y_array = np.asarray(y)
-        if y_array.dtype.kind == 'f' and y_array.ndim == 1 and np.unique(y_array).size > MAX_LABEL_VALUES:
-            return self._resample_continuous(X, check_array(y_array, ensure_2d=False, input_name='y'))
-        self.oversampler_ = seed_unseeded(clone(self.oversampler), check_random_state(self.random_state))
-        if self.sampling_strategy is not None:
-            self.oversampler_.set_params(sampling_strategy=self.sampling_strategy)
-        X_resampled, y_resampled = self.oversampler_.fit_resample(X, y)
-        self.sampling_strategy_ = self.oversampler_.sampling_strategy_
-        return X_resampled, y_resampled
-
-    def fit_resample(self: Self, X: FeatureLike, y: TargetLike, **params: object) -> tuple[FeatureLike, Array]:
-        """Resample the dataset.
-
-        Args:
-            X:
-                The input data, of any type the oversampler accepts.
-
-            y:
-                The continuous target or the class labels.
-
-            **params:
-                Unused, kept for compatibility with imbalanced-learn.
-
-        Returns:
-            The original samples followed by the synthetic samples, and their targets.
-        """
-        self._validate_params()
-        X_resampled, y_resampled = self._fit_resample(X, y)
-        for attribute in ('n_features_in_', 'feature_names_in_'):
-            if hasattr(self.oversampler_, attribute):
-                setattr(self, attribute, getattr(self.oversampler_, attribute))
-        return X_resampled, y_resampled
-
-    def fit(self: Self, X: FeatureLike, y: TargetLike, **params: object) -> Self:
-        """Fit the sampler by resampling the dataset.
-
-        Args:
-            X:
-                The input data, of any type the oversampler accepts.
-
-            y:
-                The continuous target or the class labels.
-
-            **params:
-                Unused, kept for compatibility with imbalanced-learn.
-
-        Returns:
-            The fitted sampler.
-        """
-        self.fit_resample(X, y, **params)
-        return self

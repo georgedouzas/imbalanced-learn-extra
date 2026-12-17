@@ -14,7 +14,8 @@ their class.
 - [`BaseFilter`][imblearn_extra.classification.text.generation.BaseFilter]: base class for custom filters.
 """
 
-from ._filters import BaseFilter, FidelityFilter, NoveltyFilter, SupportFilter
+from ._base import BaseFilter
+from ._filters import FidelityFilter, NoveltyFilter, SupportFilter
 from ._prompt import DEFAULT_TEMPLATE, PromptGenerator
 from ._sampler import TextOverSampler
 

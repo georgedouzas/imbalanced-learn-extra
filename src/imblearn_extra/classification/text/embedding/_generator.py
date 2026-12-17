@@ -8,19 +8,17 @@ from numbers import Integral, Real
 from typing import Any, ClassVar, Self
 
 import numpy as np
-import numpy.typing as npt
 from imblearn.over_sampling import SMOTE
 from scipy.optimize import nnls
-from sklearn.base import BaseEstimator, _fit_context, clone
+from sklearn.base import BaseEstimator, clone
 from sklearn.neighbors import NearestNeighbors
-from sklearn.utils import Tags, check_random_state
 from sklearn.utils._param_validation import HasMethods, Interval
 from sklearn.utils.validation import check_is_fitted
 
-from ...._types import Decoder, Embedder, FloatArray, IntArray, RandomStateLike, TargetLike
+from ...._types import Array, Decoder, Embedder, FloatArray, IntArray, RandomStateLike
 from ....errors import CallBudgetExhaustedError
 from ....utils import SEED_BOUND
-from .._base import check_texts, embed
+from .._base import BaseTextGenerator, embed
 
 MIN_WEIGHT = 1e-3
 SUM_PENALTY = 1e3
@@ -56,7 +54,7 @@ def _recover_parents(
     return parents
 
 
-class InterpolationGenerator(BaseEstimator):
+class InterpolationGenerator(BaseTextGenerator):
     """Generate texts by oversampling their embeddings and decoding each synthetic point to text.
 
     Experimental. A conditional generator for `TextOverSampler`. It embeds the real texts of every class with its
@@ -136,12 +134,12 @@ class InterpolationGenerator(BaseEstimator):
     """
 
     _parameter_constraints: ClassVar[dict[str, list[object]]] = {
+        **BaseTextGenerator._parameter_constraints,
         'embedder': [callable],
         'decoder': [HasMethods(['decode'])],
         'oversampler': [HasMethods(['fit_resample']), None],
         'max_decode_distance': [Interval(Real, 0, None, closed='left'), None],
         'n_parents': [Interval(Integral, 2, None, closed='left'), None],
-        'random_state': ['random_state'],
     }
 
     def __init__(
@@ -160,35 +158,13 @@ class InterpolationGenerator(BaseEstimator):
         self.n_parents = n_parents
         self.random_state = random_state
 
-    def __sklearn_tags__(self: Self) -> Tags:
-        """Declare that the generator is fitted on a one-dimensional sequence of texts instead of a feature matrix."""
-        tags = super().__sklearn_tags__()
-        tags.input_tags.two_d_array = False
-        tags.input_tags.string = True
-        return tags
-
-    @_fit_context(prefer_skip_nested_validation=True)
-    def fit(self: Self, X: npt.ArrayLike, y: TargetLike) -> Self:
-        """Embed the real texts of every class.
-
-        Args:
-            X:
-                The real texts, as a one-dimensional sequence of strings.
-
-            y:
-                The class of each real text.
-
-        Returns:
-            The fitted generator.
-        """
-        self.texts_ = check_texts(X)
-        self.labels_ = np.asarray(y)
+    def _fit(self: Self, y: Array) -> None:
+        """Embed the real texts of every class."""
+        self.labels_ = y
         self.embeddings_ = embed(self.embedder, self.texts_)
         self.decoder_ = clone(self.decoder, safe=False)
-        self.random_state_ = check_random_state(self.random_state)
         self.n_decoded_ = 0
         self.n_rejected_ = 0
-        return self
 
     def _synthetic_points(self: Self, n_samples: int, y: Hashable) -> FloatArray:
         """Return new points of the class from the oversampler, run on the embeddings of every class."""

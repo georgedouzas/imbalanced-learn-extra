@@ -3,8 +3,11 @@
 # Author: Georgios Douzas <gdouzas@icloud.com>
 # License: MIT
 
+import csv
+import io
+import string
 from collections import Counter
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from numbers import Integral, Real
 from typing import Any, ClassVar, Self
 
@@ -14,8 +17,8 @@ from imblearn.utils import check_target_type
 from joblib import Memory
 from sklearn.ensemble import HistGradientBoostingClassifier
 from sklearn.utils import Tags, check_random_state
-from sklearn.utils._param_validation import HasMethods, Interval
-from sklearn.utils.validation import check_memory, validate_data
+from sklearn.utils._param_validation import Interval
+from sklearn.utils.validation import validate_data
 
 from ...._types import (
     LLM,
@@ -23,18 +26,122 @@ from ...._types import (
     BoolArray,
     FeatureArray,
     FeatureLike,
+    FloatArray,
     IntArray,
+    ObjectArray,
     PromptOptimizer,
     RandomStateLike,
     TargetLike,
 )
 from ..._base import BaseIterativeOverSampler
-from ...text.llm import PromptOptimizationMixin, ask_llm
-from ._rows import RowCodec, column_kinds, csv_line, make_tokens, numeric_decimals
+from ...text.llm import PromptOptimizationMixin
 
 DEFAULT_TEMPLATE = '{examples}'
 TEMPLATE_FIELDS = {'examples': 'a row'}
 PROXY_MAX_ITER = 50
+TOKEN_CHARACTERS = list(string.ascii_uppercase + string.digits)
+TOKEN_LENGTH = 3
+MAX_DECIMALS = 6
+CATEGORICAL_DTYPE_KINDS = ('O', 'b', 'U', 'S')
+CATEGORICAL_DTYPE_NAMES = ('category', 'string', 'str', 'boolean')
+
+
+def _is_number(value: object) -> bool:
+    """Return whether a value is a real number and not a boolean."""
+    return isinstance(value, Real) and not isinstance(value, bool | np.bool_)
+
+
+def _categorical_dtype(dtype: object) -> bool:
+    """Return whether a DataFrame dtype holds categories."""
+    return getattr(dtype, 'kind', 'O') in CATEGORICAL_DTYPE_KINDS or str(dtype) in CATEGORICAL_DTYPE_NAMES
+
+
+def _csv_line(fields: list[str]) -> str:
+    """Write fields as one CSV line.
+
+    Args:
+        fields:
+            The fields.
+
+    Returns:
+        The CSV line, without a line terminator.
+    """
+    buffer = io.StringIO()
+    csv.writer(buffer, lineterminator='').writerow(fields)
+    return buffer.getvalue()
+
+
+def _numeric_decimals(values: FloatArray) -> int:
+    """Return the fewest decimals, at most six, that write every finite value of a numeric column exactly.
+
+    Args:
+        values:
+            The values of the column.
+
+    Returns:
+        The number of decimals.
+    """
+    values = values[np.isfinite(values)]
+    for decimals in range(MAX_DECIMALS):
+        if np.allclose(np.round(values, decimals), values, rtol=1e-12, atol=1e-12):
+            return decimals
+    return MAX_DECIMALS
+
+
+def _column_kinds(X: Array, dtypes: Iterable[Any] | None = None) -> list[str]:
+    """Return the kind of each column, `categorical`, `integer`, or `float`.
+
+    A column is categorical when its DataFrame dtype holds categories, objects, strings, or booleans, or, without
+    dtypes, when one of its values is not a number. A numeric column is integer when all its finite values are
+    integral.
+
+    Args:
+        X:
+            The data.
+
+        dtypes:
+            The dtypes of the DataFrame the data came from, or `None`.
+
+    Returns:
+        The kind of each column.
+    """
+    dtype_list = list(dtypes) if dtypes is not None else [None] * X.shape[1]
+    kinds = []
+    for column, dtype in zip(X.T, dtype_list, strict=True):
+        if (dtype is not None and _categorical_dtype(dtype)) or not all(_is_number(value) for value in column):
+            kinds.append('categorical')
+            continue
+        values = column.astype(float)
+        finite = values[np.isfinite(values)]
+        kinds.append('integer' if np.array_equal(finite, np.round(finite)) else 'float')
+    return kinds
+
+
+def _make_tokens(categories: Sequence[Sequence[Any]], random_state: np.random.RandomState) -> list[dict[Any, str]]:
+    """Map every category of every categorical column to a distinct random token of uppercase letters and digits.
+
+    Args:
+        categories:
+            The categories of each categorical column.
+
+        random_state:
+            The random number generator.
+
+    Returns:
+        A dict from category to token for each column. Tokens differ across columns too.
+    """
+    used: set[str] = set()
+    tokens = []
+    for column in categories:
+        mapping = {}
+        for category in column:
+            token = ''.join(random_state.choice(TOKEN_CHARACTERS, size=TOKEN_LENGTH))
+            while token in used:
+                token = ''.join(random_state.choice(TOKEN_CHARACTERS, size=TOKEN_LENGTH))
+            used.add(token)
+            mapping[category] = token
+        tokens.append(mapping)
+    return tokens
 
 
 def _encode(rows: Array, kinds: list[str], tokens: list[dict[Any, str] | None]) -> Array:
@@ -72,12 +179,132 @@ def _round_feedback(
     """Return the feedback of a round, whose diversity is the share of distinct rows among those kept."""
     return {
         'recall': float(hits.mean()),
-        'misclassified': [csv_line([str(value) for value in row]) for row in validation[~hits]],
+        'misclassified': [_csv_line([str(value) for value in row]) for row in validation[~hits]],
         'rejected': list(entry['dropped']),
         'n_candidates': entry['n_generated'],
         'n_accepted': entry['n_kept'],
         'diversity': len({tuple(row) for row in new_rows}) / max(1, len(new_rows)),
     }
+
+
+class _RowCodec:
+    """Write rows as CSV lines and read generated lines back into validated rows.
+
+    Args:
+        columns:
+            The column names, the class first.
+
+        kinds:
+            The kind of each column, the class first and categorical.
+
+        tokens:
+            The token of each category, for each column, `None` for numeric columns.
+
+        decimals:
+            The decimals of each numeric column, `None` for categorical columns.
+
+        bounds:
+            The lowest and highest accepted value of each numeric column, `None` for categorical columns.
+    """
+
+    def __init__(
+        self,
+        columns: list[str],
+        kinds: list[str],
+        tokens: list[dict[Any, str] | None],
+        decimals: list[int | None],
+        bounds: list[tuple[float, float] | None],
+    ) -> None:
+        self.columns = columns
+        self.kinds = kinds
+        self.tokens = tokens
+        self.decimals = decimals
+        self.bounds = bounds
+        self.values = [
+            None if mapping is None else {token: value for value, token in mapping.items()} for mapping in tokens
+        ]
+        self.header = _csv_line(columns)
+
+    def _write_value(self, index: int, value: object) -> str:
+        """Write the value of a column as its token or with the decimals of the column."""
+        tokens = self.tokens[index]
+        if tokens is not None:
+            return tokens[value]
+        number = float(value)  # type: ignore[arg-type]
+        if not np.isfinite(number):
+            return ''
+        return f'{number:.{self.decimals[index]}f}'
+
+    def write(self, row: ObjectArray) -> str:
+        """Write a row, the class first, as one CSV line.
+
+        Args:
+            row:
+                The values of the row, the class first.
+
+        Returns:
+            The CSV line.
+        """
+        return _csv_line([self._write_value(index, value) for index, value in enumerate(row)])
+
+    def _read_number(self, index: int, field: str) -> tuple[object, str | None]:
+        """Read the value of a numeric column, or return the reason it is invalid."""
+        name = self.columns[index]
+        try:
+            number = float(field)
+        except ValueError:
+            number = np.nan
+        low, high = self.bounds[index]  # type: ignore[misc]
+        if not np.isfinite(number):
+            return None, f'non-numeric value in column {name}'
+        if not low <= number <= high:
+            return None, f'value out of range in column {name}'
+        if self.kinds[index] == 'integer':
+            return (int(number), None) if number.is_integer() else (None, f'non-integer value in column {name}')
+        return number, None
+
+    def _read_value(self, index: int, field: str) -> tuple[object, str | None]:
+        """Read the value of a column, or return the reason it is invalid."""
+        values = self.values[index]
+        if values is None:
+            return self._read_number(index, field)
+        if field not in values:
+            return None, f'unseen category in column {self.columns[index]}'
+        return values[field], None
+
+    def read(self, line: str) -> tuple[list[object] | None, str | None]:
+        """Read a generated CSV line into a row, the class first.
+
+        Args:
+            line:
+                The generated line.
+
+        Returns:
+            The row and `None`, or `None` and the reason the line is invalid.
+        """
+        fields = [field.strip() for field in next(csv.reader([line]), [])]
+        if len(fields) != len(self.columns):
+            return None, f'{len(fields)} values instead of {len(self.columns)}'
+        row = []
+        for index, field in enumerate(fields):
+            value, reason = self._read_value(index, field)
+            if reason is not None:
+                return None, reason
+            row.append(value)
+        return row, None
+
+    def lines(self, response: str) -> list[str]:
+        """Return the generated lines of a response, without blank lines and headers.
+
+        Args:
+            response:
+                The response of the LLM.
+
+        Returns:
+            The lines that may hold rows.
+        """
+        stripped = (line.strip() for line in response.splitlines())
+        return [line for line in stripped if line and line.replace(' ', '') != self.header.replace(' ', '')]
 
 
 class LLMTabularOverSampler(PromptOptimizationMixin, BaseIterativeOverSampler):
@@ -210,17 +437,12 @@ class LLMTabularOverSampler(PromptOptimizationMixin, BaseIterativeOverSampler):
     _unmet_hint: ClassVar[str] = 'Increase `max_rounds` or `max_calls`, or widen `range_tolerance`.'
     _parameter_constraints: ClassVar[dict[str, list[object]]] = {
         **BaseOverSampler._parameter_constraints,
-        'llm': [callable],
-        'template': [str, None],
+        **PromptOptimizationMixin._parameter_constraints,
         'n_sets': [Interval(Integral, 1, None, closed='left')],
         'n_examples_per_class': [Interval(Integral, 1, None, closed='left')],
         'range_tolerance': [Interval(Real, 0, None, closed='left')],
         'max_rounds': [Interval(Integral, 1, None, closed='left')],
-        'max_calls': [Interval(Integral, 1, None, closed='left'), None],
-        'memory': [None, str, HasMethods(['cache'])],
         'validation_size': [Interval(Real, 0, 1, closed='neither'), None],
-        'prompt_optimizer': [HasMethods(['step']), None],
-        'n_iterations': [Interval(Integral, 0, None, closed='left')],
     }
 
     def __init__(
@@ -268,7 +490,7 @@ class LLMTabularOverSampler(PromptOptimizationMixin, BaseIterativeOverSampler):
         X, y = validate_data(self, X=X, y=y, reset=True, dtype=None, ensure_all_finite=True)
         return np.asarray(X), np.asarray(y), binarize_y
 
-    def _codec(self: Self, X: Array, y: Array, random_state: np.random.RandomState) -> RowCodec:
+    def _codec(self: Self, X: Array, y: Array, random_state: np.random.RandomState) -> _RowCodec:
         """Build the codec of the rows, with the class as the first column."""
         names = getattr(self, 'feature_names_in_', None)
         features = [str(name) for name in names] if names is not None else [f'x{i}' for i in range(X.shape[1])]
@@ -276,11 +498,11 @@ class LLMTabularOverSampler(PromptOptimizationMixin, BaseIterativeOverSampler):
         while target in features:
             target = f'_{target}'
         self.columns_ = [target, *features]
-        self.kinds_ = ['categorical', *column_kinds(X, self._dtypes)]
+        self.kinds_ = ['categorical', *_column_kinds(X, self._dtypes)]
         data = np.column_stack([y.astype(object), X.astype(object)])
         categories = [np.unique(data[:, index].astype(str), return_index=True)[1] for index in range(data.shape[1])]
         categorical = [index for index, kind in enumerate(self.kinds_) if kind == 'categorical']
-        mappings = make_tokens([data[np.sort(categories[index]), index] for index in categorical], random_state)
+        mappings = _make_tokens([data[np.sort(categories[index]), index] for index in categorical], random_state)
         self.tokens_: list[dict[Any, str] | None] = [None] * len(self.columns_)
         decimals: list[int | None] = [None] * len(self.columns_)
         bounds: list[tuple[float, float] | None] = [None] * len(self.columns_)
@@ -293,12 +515,12 @@ class LLMTabularOverSampler(PromptOptimizationMixin, BaseIterativeOverSampler):
             low, high = np.nanmin(values), np.nanmax(values)
             margin = self.range_tolerance * (high - low)
             bounds[index] = (low - margin, high + margin)
-            decimals[index] = 0 if kind == 'integer' else numeric_decimals(values)
-        return RowCodec(self.columns_, self.kinds_, self.tokens_, decimals, bounds)
+            decimals[index] = 0 if kind == 'integer' else _numeric_decimals(values)
+        return _RowCodec(self.columns_, self.kinds_, self.tokens_, decimals, bounds)
 
     def _prompt(
         self: Self,
-        codec: RowCodec,
+        codec: _RowCodec,
         rows: Array,
         y: Array,
         random_state: np.random.RandomState,
@@ -318,7 +540,7 @@ class LLMTabularOverSampler(PromptOptimizationMixin, BaseIterativeOverSampler):
 
     def _keep(
         self: Self,
-        codec: RowCodec,
+        codec: _RowCodec,
         responses: list[str],
         missing: dict[Any, int],
     ) -> tuple[list[list[object]], dict[str, Any]]:
@@ -341,8 +563,7 @@ class LLMTabularOverSampler(PromptOptimizationMixin, BaseIterativeOverSampler):
     def _fit_resample(self: Self, X: Array, y: Array) -> tuple[Array, Array]:
         """Generate rows of every class to oversample, round by round."""
         random_state = check_random_state(self.random_state)
-        self._start_prompts(DEFAULT_TEMPLATE if self.template is None else self.template)
-        self.n_calls_: int = 0
+        self._start_prompts(DEFAULT_TEMPLATE)
         codec = self._codec(X, y, random_state)
         held_out = np.zeros(y.size, dtype=bool)
         for indices in self._hold_out(y, self.validation_size, random_state).values():
@@ -375,10 +596,7 @@ class LLMTabularOverSampler(PromptOptimizationMixin, BaseIterativeOverSampler):
         """Ask the LLM for rows once, keep the valid ones, and score the prompt on the held-out rows."""
         codec, rows, held_out, kept = (round_params[name] for name in ('codec', 'rows', 'held_out', 'kept'))
         prompt = self._prompt(codec, rows[~held_out], y[~held_out], random_state)
-        memory = check_memory(self.memory)
-        responses, n_calls = ask_llm(self.llm, prompt, 1, round_, memory, self.n_calls_, self.max_calls)
-        self.n_calls_ = n_calls
-        new_rows, counts = self._keep(codec, responses, missing)
+        new_rows, counts = self._keep(codec, self._ask(prompt, 1), missing)
         kept.extend(new_rows)
         entry = {'prompt': self._template, **counts, 'score': None}
         self.history_.append(entry)

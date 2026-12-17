@@ -4,9 +4,9 @@ import numpy as np
 import pytest
 from imblearn.over_sampling import SMOTE
 from scipy import sparse
-from sklearn.neighbors import KNeighborsClassifier
+from sklearn.neighbors import KNeighborsClassifier, NearestNeighbors
 
-from imblearn_extra.utils import is_conditional, seed_unseeded, stack_samples, to_dense
+from imblearn_extra.utils import is_conditional, seed_unseeded, share_of_other_classes, stack_samples, to_dense
 
 X = np.array([[1, 0], [0, 2]])
 BLOCKS = [np.array([[0, 3]]), np.array([[4, 0]])]
@@ -65,3 +65,10 @@ def test_to_dense(container):
     data = container(X)
     assert to_dense(data).tolist() == X.tolist()
     assert (to_dense(data) is data) is isinstance(data, np.ndarray)
+
+
+def test_share_of_other_classes():
+    """Test that the share counts the neighbors of another class, without the sample itself."""
+    data, labels = np.array([[0.0], [1.0], [1.5], [9.0]]), np.array([0, 0, 1, 1])
+    shares = share_of_other_classes(NearestNeighbors(n_neighbors=3), data, labels, np.arange(len(labels)))
+    assert shares.tolist() == [0.5, 0.5, 1.0, 0.5]

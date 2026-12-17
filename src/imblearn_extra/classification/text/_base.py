@@ -1,18 +1,20 @@
-"""Validate texts and their embeddings, and share the input of the text oversamplers."""
+"""Validate texts and their embeddings, and share the input of the text generators and oversamplers."""
 
 # Author: Georgios Douzas <gdouzas@icloud.com>
 # License: MIT
 
+from abc import ABCMeta, abstractmethod
 from collections.abc import Sequence
-from typing import Self
+from typing import ClassVar, Self
 
 import numpy as np
 import numpy.typing as npt
 from imblearn.over_sampling.base import BaseOverSampler
 from imblearn.utils import check_target_type
-from sklearn.utils import Tags, check_consistent_length
+from sklearn.base import BaseEstimator, _fit_context
+from sklearn.utils import Tags, check_consistent_length, check_random_state
 
-from ..._types import Array, Embedder, FloatArray, ObjectArray, TargetLike
+from ..._types import Array, Embedder, FloatArray, ObjectArray, RandomStateLike, TargetLike
 from ...errors import InvalidOutputError
 
 
@@ -65,14 +67,56 @@ def embed(embedder: Embedder, texts: Sequence[str] | ObjectArray) -> FloatArray:
     raise InvalidOutputError(error_msg)
 
 
-class BaseTextOverSampler(BaseOverSampler):
+class TextInputMixin:
+    """Declare that an estimator takes a one-dimensional sequence of texts instead of a feature matrix."""
+
+    def __sklearn_tags__(self: Self) -> Tags:
+        """Set the input tags of texts."""
+        tags = super().__sklearn_tags__()  # type: ignore[misc]  # defined by the estimator the mixin is used with
+        tags.input_tags.two_d_array = False
+        tags.input_tags.string = True
+        return tags
+
+
+class BaseTextGenerator(TextInputMixin, BaseEstimator, metaclass=ABCMeta):
+    """Validate the real texts and hold the random state of a generator of texts.
+
+    A subclass implements `_fit` and has a `sample` method, whose `y` argument, if any, makes it conditional.
+    """
+
+    _parameter_constraints: ClassVar[dict[str, list[object]]] = {'random_state': ['random_state']}
+    random_state: RandomStateLike
+
+    @abstractmethod
+    def _fit(self: Self, y: Array) -> None:
+        """Fit the generator to the texts in `texts_` and their classes."""
+
+    @_fit_context(prefer_skip_nested_validation=True)
+    def fit(self: Self, X: npt.ArrayLike, y: TargetLike) -> Self:
+        """Fit the generator on real texts.
+
+        Args:
+            X:
+                The real texts, as a one-dimensional sequence of strings.
+
+            y:
+                The class of each real text.
+
+        Returns:
+            The fitted generator.
+        """
+        self.texts_ = check_texts(X)
+        self.random_state_ = check_random_state(self.random_state)
+        self._fit(np.asarray(y))
+        return self
+
+
+class BaseTextOverSampler(TextInputMixin, BaseOverSampler):
     """Take a one-dimensional sequence of texts as the input of an oversampler."""
 
     def __sklearn_tags__(self: Self) -> Tags:
-        """Declare that the sampler takes a one-dimensional sequence of texts instead of a feature matrix."""
+        """Declare that the sampler takes neither sparse data nor a DataFrame."""
         tags = super().__sklearn_tags__()
-        tags.input_tags.two_d_array = False
-        tags.input_tags.string = True
         tags.input_tags.sparse = False
         tags.input_tags.dataframe = False
         return tags

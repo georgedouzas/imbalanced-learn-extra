@@ -53,6 +53,12 @@ X, y = make_classification(
 COUNTS = Counter(y)
 X_bin, y_bin = make_classification(random_state=RANDOM_STATE, n_samples=2000, weights=[0.8, 0.2], flip_y=0)
 X_bal, y_bal = make_classification(random_state=RANDOM_STATE, n_samples=200, weights=[0.5, 0.5], flip_y=0)
+X_small, y_small = make_classification(random_state=RANDOM_STATE, n_samples=300, weights=[0.8, 0.2])
+NEIGHBORS_SAMPLERS = [
+    KMeansSMOTE(random_state=RANDOM_STATE),
+    SOMO(som_estimator=SOM(2, 2), distribution_ratio=0.5, random_state=RANDOM_STATE),
+    GeometricSOMO(som_estimator=SOM(2, 2), random_state=RANDOM_STATE),
+]
 N_COMPONENTS = 2
 CATEGORIES = np.array(['A', 'B', 'C'], dtype=object)
 X_mixed = np.hstack(
@@ -120,10 +126,10 @@ def test_modify_nn_object():
 
     Object case.
     """
-    n_neighbors = 2
+    n_neighbors = 3
     assert modify_nn(NearestNeighbors(n_neighbors=5), 3).n_neighbors == n_neighbors
     assert modify_nn(NearestNeighbors(n_neighbors=3), 3).n_neighbors == n_neighbors
-    assert modify_nn(NearestNeighbors(n_neighbors=2), 5).n_neighbors == n_neighbors
+    assert modify_nn(NearestNeighbors(n_neighbors=3), 5).n_neighbors == n_neighbors
 
 
 def test_modify_nn_int():
@@ -586,6 +592,17 @@ def test_fit_resample_pipeline():
     assert isinstance(sampler.oversampler_, SMOTE)
     assert hasattr(sampler.pipeline_transformer_.steps[0][1], 'mean_')
     assert not hasattr(scaler, 'mean_')
+
+
+@pytest.mark.parametrize('sampler', NEIGHBORS_SAMPLERS)
+@pytest.mark.parametrize('k_neighbors', [1, 3, 5])
+def test_fit_resample_neighbors_object(sampler, k_neighbors):
+    """Test that a neighbors object, which counts the point itself, gives the output of the integer one below it."""
+    X_int, y_int = clone(sampler).set_params(k_neighbors=k_neighbors).fit_resample(X_small, y_small)
+    neighbors = NearestNeighbors(n_neighbors=k_neighbors + 1)
+    X_object, y_object = clone(sampler).set_params(k_neighbors=neighbors).fit_resample(X_small, y_small)
+    np.testing.assert_array_equal(X_object, X_int)
+    np.testing.assert_array_equal(y_object, y_int)
 
 
 @pytest.mark.parametrize('sampler', [KMeansSMOTE(), SOMO(), GeometricSOMO()])

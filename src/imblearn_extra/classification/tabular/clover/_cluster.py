@@ -73,7 +73,10 @@ def _apportion_samples(
 
 
 def modify_nn(n_neighbors: NearestNeighbors | int, n_samples: int) -> NearestNeighbors | int:
-    """Modify the nearest neighbors object.
+    """Limit the number of neighbors to the ones the samples have.
+
+    An integer does not count the sample itself among its neighbors, while a `NearestNeighbors` object does, as in
+    imbalanced-learn. The limit is therefore one higher for an object.
 
     Args:
         n_neighbors:
@@ -86,8 +89,8 @@ def modify_nn(n_neighbors: NearestNeighbors | int, n_samples: int) -> NearestNei
     """
     if isinstance(n_neighbors, NearestNeighbors):
         n_neighbors = (
-            clone(n_neighbors).set_params(n_neighbors=n_samples - 1)
-            if n_neighbors.n_neighbors >= n_samples
+            clone(n_neighbors).set_params(n_neighbors=n_samples)
+            if n_neighbors.n_neighbors > n_samples
             else clone(n_neighbors)
         )
     elif isinstance(n_neighbors, int) and n_neighbors >= n_samples:

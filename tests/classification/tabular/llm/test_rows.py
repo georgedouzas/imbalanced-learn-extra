@@ -68,7 +68,7 @@ def prompt_rows(prompt):
 def learn_tokens():
     """Return the tokens of the classes and of the member column that the sampler writes."""
     sampler = LLMTabularOverSampler(FixedLLM(), max_rounds=1, random_state=RANDOM_STATE)
-    with pytest.warns(UserWarning, match='still missing'):
+    with pytest.warns(UserWarning, match='not met'):
         sampler.fit_resample(FRAME, TARGET)
     return {'majority': sampler.tokens_[0][0], 'minority': sampler.tokens_[0][1], **sampler.tokens_[3]}
 
@@ -76,7 +76,7 @@ def learn_tokens():
 def resample(response):
     """Run one round in which the LLM writes the response, and return the sampler and the resampled data."""
     sampler = LLMTabularOverSampler(FixedLLM(response), max_rounds=1, random_state=RANDOM_STATE)
-    with pytest.warns(UserWarning, match='still missing'):
+    with pytest.warns(UserWarning, match='not met'):
         X_res, _ = sampler.fit_resample(FRAME, TARGET)
     return sampler, X_res
 
@@ -87,7 +87,7 @@ def test_numeric_decimals(values, written):
     X = np.array([values[0], values[1], values[0], values[1], values[0]]).reshape(-1, 1)
     llm = FixedLLM()
     sampler = LLMTabularOverSampler(llm, n_sets=1, n_examples_per_class=2, max_rounds=1, random_state=RANDOM_STATE)
-    with pytest.warns(UserWarning, match='still missing'):
+    with pytest.warns(UserWarning, match='not met'):
         sampler.fit_resample(X, np.array([0, 0, 0, 1, 1]))
     assert {row.split(',')[1] for row in prompt_rows(llm.prompts[0])} == written
 
@@ -124,7 +124,7 @@ def test_write_rows():
     tokens = learn_tokens()
     llm = FixedLLM()
     sampler = LLMTabularOverSampler(llm, max_rounds=1, random_state=RANDOM_STATE)
-    with pytest.warns(UserWarning, match='still missing'):
+    with pytest.warns(UserWarning, match='not met'):
         sampler.fit_resample(FRAME, TARGET)
     labels = [tokens['majority']] * 5 + [tokens['minority']] * 3
     expected = {

@@ -3,7 +3,8 @@
 # Author: Georgios Douzas <gdouzas@icloud.com>
 # License: MIT
 
-import warnings
+from collections import Counter
+from collections.abc import Mapping
 from numbers import Integral, Real
 from typing import Any, ClassVar, Self
 
@@ -11,20 +12,75 @@ import numpy as np
 from imblearn.over_sampling.base import BaseOverSampler
 from imblearn.utils import check_target_type
 from joblib import Memory
+from sklearn.ensemble import HistGradientBoostingClassifier
 from sklearn.utils import Tags, check_random_state
 from sklearn.utils._param_validation import HasMethods, Interval
 from sklearn.utils.validation import check_memory, validate_data
 
-from ...._types import LLM, Array, BoolArray, FeatureLike, IntArray, PromptOptimizer, RandomStateLike, TargetLike
-from ....errors import CallBudgetExhaustedError
+from ...._types import (
+    LLM,
+    Array,
+    BoolArray,
+    FeatureArray,
+    FeatureLike,
+    IntArray,
+    PromptOptimizer,
+    RandomStateLike,
+    TargetLike,
+)
+from ..._base import BaseIterativeOverSampler
 from ...text.llm import PromptOptimizationMixin, ask_llm
-from ._optimization import check_template, proxy_hits, round_feedback
-from ._rows import RowCodec, column_kinds, make_tokens, numeric_decimals
+from ._rows import RowCodec, column_kinds, csv_line, make_tokens, numeric_decimals
 
 DEFAULT_TEMPLATE = '{examples}'
+TEMPLATE_FIELDS = {'examples': 'a row'}
+PROXY_MAX_ITER = 50
 
 
-class LLMTabularOverSampler(PromptOptimizationMixin, BaseOverSampler):
+def _encode(rows: Array, kinds: list[str], tokens: list[dict[Any, str] | None]) -> Array:
+    """Return rows as floats, with each category replaced by its index, for the proxy classifier."""
+    columns = []
+    for column, kind, mapping in zip(rows.T, kinds, tokens, strict=True):
+        if kind == 'categorical' and mapping is not None:
+            index = {value: code for code, value in enumerate(mapping)}
+            columns.append(np.array([index[value] for value in column], dtype=float))
+        else:
+            columns.append(column.astype(float))
+    return np.column_stack(columns)
+
+
+def _proxy_hits(train: Array, validation: Array, kinds: list[str], tokens: list[dict[Any, str] | None]) -> BoolArray:
+    """Return whether a class-balanced gradient boosting model trained on rows classifies each held-out row right."""
+    codes = _encode(train, kinds, tokens)
+    proxy = HistGradientBoostingClassifier(
+        max_iter=PROXY_MAX_ITER,
+        class_weight='balanced',
+        categorical_features=np.array(kinds[1:]) == 'categorical',
+        random_state=0,
+    )
+    proxy.fit(codes[:, 1:], codes[:, 0])
+    validation_codes = _encode(validation, kinds, tokens)
+    return np.asarray(proxy.predict(validation_codes[:, 1:]) == validation_codes[:, 0])
+
+
+def _round_feedback(
+    entry: Mapping[str, Any],
+    validation: Array,
+    hits: BoolArray,
+    new_rows: list[list[object]],
+) -> dict[str, Any]:
+    """Return the feedback of a round, whose diversity is the share of distinct rows among those kept."""
+    return {
+        'recall': float(hits.mean()),
+        'misclassified': [csv_line([str(value) for value in row]) for row in validation[~hits]],
+        'rejected': list(entry['dropped']),
+        'n_candidates': entry['n_generated'],
+        'n_accepted': entry['n_kept'],
+        'diversity': len({tuple(row) for row in new_rows}) / max(1, len(new_rows)),
+    }
+
+
+class LLMTabularOverSampler(PromptOptimizationMixin, BaseIterativeOverSampler):
     r"""Oversample mixed-type tabular data by prompting an LLM with class-balanced rows written as CSV.
 
     The sampler implements EPIC. Each prompt holds `n_sets` sets of real rows. A set is the CSV header, with the class
@@ -115,6 +171,9 @@ class LLMTabularOverSampler(PromptOptimizationMixin, BaseOverSampler):
         validation_indices_ (numpy.ndarray):
             The indices of the held-out rows.
 
+        prompt_optimizer_ (object):
+            The clone of the `prompt_optimizer` that rewrites the prompt, or `None` without one.
+
         prompt_ (str):
             The best-scoring prompt template, the template itself without scores.
 
@@ -147,7 +206,9 @@ class LLMTabularOverSampler(PromptOptimizationMixin, BaseOverSampler):
         [4, 4]
     """
 
-    _parameter_constraints: ClassVar[dict[str, list[object] | str]] = {
+    _template_fields: ClassVar[Mapping[str, object]] = TEMPLATE_FIELDS
+    _unmet_hint: ClassVar[str] = 'Increase `max_rounds` or `max_calls`, or widen `range_tolerance`.'
+    _parameter_constraints: ClassVar[dict[str, list[object]]] = {
         **BaseOverSampler._parameter_constraints,
         'llm': [callable],
         'template': [str, None],
@@ -158,7 +219,7 @@ class LLMTabularOverSampler(PromptOptimizationMixin, BaseOverSampler):
         'max_calls': [Interval(Integral, 1, None, closed='left'), None],
         'memory': [None, str, HasMethods(['cache'])],
         'validation_size': [Interval(Real, 0, 1, closed='neither'), None],
-        'prompt_optimizer': 'no_validation',
+        'prompt_optimizer': [HasMethods(['step']), None],
         'n_iterations': [Interval(Integral, 0, None, closed='left')],
     }
 
@@ -235,95 +296,95 @@ class LLMTabularOverSampler(PromptOptimizationMixin, BaseOverSampler):
             decimals[index] = 0 if kind == 'integer' else numeric_decimals(values)
         return RowCodec(self.columns_, self.kinds_, self.tokens_, decimals, bounds)
 
-    def _split(self: Self, y: Array, random_state: np.random.RandomState) -> BoolArray:
-        """Hold out real rows of each oversampled class, and return which rows are held out."""
-        held_out = np.zeros(y.size, dtype=bool)
-        if self.validation_size is not None:
-            for label, n_samples in self.sampling_strategy_.items():
-                indices = np.flatnonzero(y == label)
-                n_held_out = min(max(1, round(self.validation_size * indices.size)), indices.size - 1)
-                if n_samples and n_held_out > 0:
-                    held_out[random_state.choice(indices, size=n_held_out, replace=False)] = True
-        self.validation_indices_: IntArray = np.flatnonzero(held_out)
-        return held_out
-
-    def _prompt(self: Self, rows: Array, y: Array, random_state: np.random.RandomState) -> str:
+    def _prompt(
+        self: Self,
+        codec: RowCodec,
+        rows: Array,
+        y: Array,
+        random_state: np.random.RandomState,
+    ) -> str:
         """Build an EPIC prompt of sets of class-balanced rows, with no row twice, ending with the header."""
-        pools = {label: list(random_state.permutation(np.flatnonzero(y == label))) for label in self._classes}
+        classes = np.unique(y)
+        pools = {label: list(random_state.permutation(np.flatnonzero(y == label))) for label in classes}
         lines = []
         for _ in range(self.n_sets):
-            lines.append(self._row_codec.header)
-            for label in self._classes:
+            lines.append(codec.header)
+            for label in classes:
                 pool = pools[label]
                 chosen, pools[label] = pool[: self.n_examples_per_class], pool[self.n_examples_per_class :]
-                lines.extend(self._row_codec.write(rows[index]) for index in chosen)
-        lines.append(self._row_codec.header)
+                lines.extend(codec.write(rows[index]) for index in chosen)
+        lines.append(codec.header)
         return self._template.format(examples='\n'.join(lines))
 
-    def _keep(self: Self, responses: list[str], missing: dict[Any, int]) -> tuple[list[list[object]], dict[str, Any]]:
+    def _keep(
+        self: Self,
+        codec: RowCodec,
+        responses: list[str],
+        missing: dict[Any, int],
+    ) -> tuple[list[list[object]], dict[str, Any]]:
         """Parse the responses and keep the valid rows of the classes still short of their target."""
+        short = Counter(missing)
         kept: list[list[object]] = []
         dropped: list[tuple[str, str]] = []
-        lines = [line for response in responses for line in self._row_codec.lines(response)]
+        lines = [line for response in responses for line in codec.lines(response)]
         for line in lines:
-            row, reason = self._row_codec.read(line)
-            if row is not None and not missing.get(row[0], 0):
+            row, reason = codec.read(line)
+            if row is not None and not short[row[0]]:
                 reason = f'class {row[0]} needs no more rows'
             if row is None or reason is not None:
                 dropped.append((line, str(reason)))
                 continue
-            missing[row[0]] -= 1
+            short[row[0]] -= 1
             kept.append(row)
         return kept, {'n_generated': len(lines), 'n_kept': len(kept), 'dropped': dropped}
-
-    def _check_template(self: Self, template: str) -> bool:
-        """Return whether a template has the single field `{examples}`."""
-        return check_template(template)
 
     def _fit_resample(self: Self, X: Array, y: Array) -> tuple[Array, Array]:
         """Generate rows of every class to oversample, round by round."""
         random_state = check_random_state(self.random_state)
-        template = DEFAULT_TEMPLATE if self.template is None else self.template
-        if not self._check_template(template):
-            error_msg = f'The template must have the single field `{{examples}}`. Got {template!r} instead.'
-            raise ValueError(error_msg)
-        self._start_prompts(template)
-        self._row_codec = self._codec(X, y, random_state)
-        self._classes = np.unique(y)
-        rows = np.column_stack([y.astype(object), X.astype(object)])
-        held_out = self._split(y, random_state)
-        missing = {label: n_samples for label, n_samples in self.sampling_strategy_.items() if n_samples}
-        self.n_calls_ = 0
-        n_rounds = 0
-        kept: list[list[object]] = []
+        self._start_prompts(DEFAULT_TEMPLATE if self.template is None else self.template)
+        self.n_calls_: int = 0
+        codec = self._codec(X, y, random_state)
+        held_out = np.zeros(y.size, dtype=bool)
+        for indices in self._hold_out(y, self.validation_size, random_state).values():
+            held_out[indices] = True
+        self.validation_indices_: IntArray = np.flatnonzero(held_out)
+        X_new, y_new = self._refill(
+            X,
+            y,
+            self.sampling_strategy_,
+            self.max_rounds,
+            random_state,
+            {
+                'codec': codec,
+                'rows': np.column_stack([y.astype(object), X.astype(object)]),
+                'held_out': held_out,
+                'kept': [],
+            },
+        )
+        return np.vstack([X, *X_new]), np.hstack([y, *y_new])
+
+    def _sample_round(
+        self: Self,
+        X: FeatureArray,
+        y: Array,
+        missing: dict[Any, int],
+        round_: int,
+        random_state: np.random.RandomState,
+        round_params: dict[str, Any],
+    ) -> tuple[FeatureArray, Array]:
+        """Ask the LLM for rows once, keep the valid ones, and score the prompt on the held-out rows."""
+        codec, rows, held_out, kept = (round_params[name] for name in ('codec', 'rows', 'held_out', 'kept'))
+        prompt = self._prompt(codec, rows[~held_out], y[~held_out], random_state)
         memory = check_memory(self.memory)
-        for round_ in range(self.max_rounds):
-            if not any(missing.values()):
-                break
-            prompt = self._prompt(rows[~held_out], y[~held_out], random_state)
-            try:
-                responses, self.n_calls_ = ask_llm(self.llm, prompt, 1, round_, memory, self.n_calls_, self.max_calls)
-            except CallBudgetExhaustedError:
-                break
-            n_rounds += 1
-            new_rows, entry = self._keep(responses, missing)
-            kept.extend(new_rows)
-            entry = {'prompt': self._template, **entry, 'score': None}
-            self.history_.append(entry)
-            if held_out.any():
-                train = np.vstack([rows[~held_out], *([np.array(kept, dtype=object)] if kept else [])])
-                hits = proxy_hits(train, rows[held_out], self.kinds_, self.tokens_)
-                self._score_round(entry, round_feedback(entry, rows[held_out], hits, new_rows))
-        if any(missing.values()):
-            short = {label: count for label, count in missing.items() if count}
-            msg = (
-                f'The rows still missing for each class are {short} after {n_rounds} rounds. Increase '
-                '`max_rounds` or `max_calls`, or widen `range_tolerance`.'
-            )
-            warnings.warn(msg, UserWarning, stacklevel=2)
-        if not kept:
-            return X, y
-        generated = np.array(kept, dtype=object)
-        X_new = generated[:, 1:].astype(X.dtype)
-        y_new = generated[:, 0].astype(y.dtype)
-        return np.vstack([X, X_new]), np.hstack([y, y_new])
+        responses, n_calls = ask_llm(self.llm, prompt, 1, round_, memory, self.n_calls_, self.max_calls)
+        self.n_calls_ = n_calls
+        new_rows, counts = self._keep(codec, responses, missing)
+        kept.extend(new_rows)
+        entry = {'prompt': self._template, **counts, 'score': None}
+        self.history_.append(entry)
+        if held_out.any():
+            train = np.vstack([rows[~held_out], *([np.array(kept, dtype=object)] if kept else [])])
+            hits = _proxy_hits(train, rows[held_out], self.kinds_, self.tokens_)
+            self._score_round(entry, _round_feedback(entry, rows[held_out], hits, new_rows))
+        generated = np.array(new_rows, dtype=object).reshape(len(new_rows), rows.shape[1])
+        return generated[:, 1:].astype(X.dtype), generated[:, 0].astype(y.dtype)

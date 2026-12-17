@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Oversampling inside clusters and between adjacent clusters by `ClusterOverSampler` and its subclasses `KMeansSMOTE`, `SOMO`, and `GeometricSOMO`: which classes grow, by how many samples, and how the randomness is seeded.
+Oversampling inside clusters and between adjacent clusters by `ClusterOverSampler`, `KMeansSMOTE`, `SOMO`, and `GeometricSOMO`: which classes grow, by how many samples, and how the randomness is seeded.
 
 ## Requirements
 

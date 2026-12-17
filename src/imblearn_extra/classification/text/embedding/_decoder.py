@@ -13,12 +13,13 @@ from sklearn.utils._param_validation import HasMethods, Interval
 from sklearn.utils.validation import check_memory
 
 from ...._types import LLM
-from ..llm import ask_llm, template_fields
+from ..llm import ask_llm, check_template
 
 DEFAULT_TEMPLATE = (
     'Write one new text that blends the texts below, taking from each in proportion to its weight, so that it reads '
     'like a real text of the same kind and copies none of them. Return only the new text.\n\n{parents}'
 )
+TEMPLATE_FIELDS = {'parents': '- (weight 1.00) text'}
 
 
 class InterpolationPromptDecoder(BaseEstimator):
@@ -34,11 +35,13 @@ class InterpolationPromptDecoder(BaseEstimator):
             the decoded text.
 
         template:
-            The prompt template, with the single field `{parents}`, which holds one line per parent with its weight. If
+            The prompt template, with the single field `{parents}`, which holds one line per parent with its weight.
+            Another template raises `InvalidTemplateError`. If
             `None`, a default template asking for a blend of the parents.
 
         max_calls:
             The largest number of LLM calls. If `None`, there is no limit. Responses read from the cache cost no call.
+            `InterpolationGenerator` clones the decoder, so the limit applies to each of its fits.
 
         memory:
             Used to cache the LLM responses, as in scikit-learn's `Pipeline`. By default, no caching is performed. If
@@ -88,14 +91,9 @@ class InterpolationPromptDecoder(BaseEstimator):
 
         Returns:
             The prompt.
-
-        Raises:
-            ValueError: If the template does not have the single field `{parents}`.
         """
         template = DEFAULT_TEMPLATE if self.template is None else self.template
-        if template_fields(template) != ['parents']:
-            error_msg = f'The template must have the single field `{{parents}}`. Got {template!r} instead.'
-            raise ValueError(error_msg)
+        check_template(template, TEMPLATE_FIELDS)
         lines = '\n'.join(f'- (weight {weight:.2f}) {text}' for text, weight in zip(parents, weights, strict=True))
         return template.format(parents=lines)
 

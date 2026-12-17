@@ -47,8 +47,8 @@ classification families that work on tabular data are imported from `imblearn_ex
 `imblearn_extra.classification.tabular.smote`, `imblearn_extra.classification.tabular.generative`,
 `imblearn_extra.classification.tabular.curation`, and `imblearn_extra.classification.tabular.llm`. The text families
 are imported from `imblearn_extra.classification.text.generation` and `imblearn_extra.classification.text.embedding`.
-The LLM tools that every LLM method uses, `TextualGradientOptimizer`, `ask_llm`, `check_strings`, and
-`template_fields`, are imported from `imblearn_extra.classification.text.llm`, since an LLM reads and writes text.
+The LLM tools that every LLM method uses, `TextualGradientOptimizer`, `ask_llm`, `check_strings`, `check_template`,
+and `template_fields`, are imported from `imblearn_extra.classification.text.llm`, since an LLM reads and writes text.
 `RegressionOverSampler` works on any data type, so it is imported from `imblearn_extra.regression` directly.
 
 ## Migrating from earlier versions
@@ -73,6 +73,15 @@ helpers under text. The old paths were removed without a deprecation period, so 
 
 For example, `from imblearn_extra.tabular.clover import KMeansSMOTE` becomes
 `from imblearn_extra.classification.tabular.clover import KMeansSMOTE`.
+
+Version 0.7.0 changes three behaviors:
+
+- `KMeansSMOTE`, `SOMO`, and `GeometricSOMO` are no longer instances of `ClusterOverSampler`, so check for the class
+  itself.
+- `MissingMethodError` was removed. A generator or an optimizer without a required method raises the
+  `InvalidParameterError` of scikit-learn, which is a `ValueError` and a `TypeError`.
+- The `template` of `PromptGenerator` must have exactly the fields `{label}`, `{examples}`, and `{n_samples}`. Another
+  template raises `InvalidTemplateError`, which is a `ValueError`, before any LLM call.
 
 ## When to oversample
 
@@ -219,8 +228,32 @@ oversampler accepts them:
 [(0, 80), (1, 80)]
 ```
 
-The transformer is fitted on the data and the targets. Passing a `Pipeline` as the `oversampler` is deprecated, since it
-generates the samples in the transformed space and returns the original samples transformed.
+The transformer is fitted on the data and the targets. The `oversampler` can also be an imbalanced-learn `Pipeline` that
+ends in an oversampler. The two differ in the space of the output:
+
+- With `transformer`, the clusters are found in the transformed space, and the samples are generated and returned in the
+  original one. Use it when the clusterer needs other features than the oversampler.
+- With a pipeline as the `oversampler`, the clusters are found in the original space, the samples are generated in the
+  space of the steps before the oversampler, and the original samples are returned transformed too, as the pipeline
+  alone returns them. Use it when the oversampler needs the transformation, such as SMOTE on scaled features.
+
+```python
+>>> from imblearn.over_sampling import SMOTE
+>>> from imblearn.pipeline import make_pipeline
+>>> from sklearn.preprocessing import StandardScaler
+>>> X_numeric = X_mixed[:, 1:].astype(float)
+>>> scaled_smote = ClusterOverSampler(
+...     oversampler=make_pipeline(StandardScaler(), SMOTE(random_state=5)),
+...     clusterer=KMeans(n_clusters=3, random_state=5),
+... )
+>>> X_resampled, y_resampled = scaled_smote.fit_resample(X_numeric, y_mixed)
+>>> print(sorted(Counter(y_resampled).items()))
+[(0, 80), (1, 80)]
+>>> bool(np.allclose(X_resampled[:100], StandardScaler().fit_transform(X_numeric)))
+True
+```
+
+The sampler fits clones of the steps, which are in `pipeline_transformer_`.
 
 ### Adjusting the distribution of generated samples
 
@@ -560,14 +593,17 @@ returns a list of strings, so the package depends on no provider and never holds
 [(0, 4), (1, 4)]
 ```
 
-The `template` parameter replaces the default prompt. It is formatted with `label`, `examples`, and `n_samples`.
+The `template` parameter replaces the default prompt. It must have exactly the fields `{label}`, `{examples}`, and
+`{n_samples}`, and `fit` raises `InvalidTemplateError` otherwise.
 
 A generator whose `sample` also takes `y` is conditional: the sampler fits one clone on the texts of every class and
 calls `sample(n_samples, y=label)` for each class to oversample, so the generator can use the other classes, as
 `InterpolationGenerator` does. A generator with a `refine(feedback)` method receives the feedback of each round when
-`validation_size` is set, as described in [Prompt optimization](#prompt-optimization). To write a generator of your own
-around an LLM, `imblearn_extra.classification.text.llm` has `ask_llm`, which calls the LLM within a budget of calls and
-through a joblib cache, and `template_fields`, which lists the fields of a prompt template:
+`validation_size` is set, as described in [Prompt optimization](#prompt-optimization). When it also has a
+`round_size(n_samples)` method, which takes the number of texts still missing, each of these rounds asks for as many
+texts as it returns. To write a generator of your own around an LLM, `imblearn_extra.classification.text.llm` has
+`ask_llm`, which calls the LLM within a budget of calls and through a joblib cache, `check_template`, which raises when
+a template does not have the fields you need, and `template_fields`, which lists the fields of a prompt template:
 
 ```python
 >>> from joblib import Memory
@@ -652,6 +688,10 @@ examples for the prompt, so leave `validation_size` unset for a class with fewer
 `TextualGradientOptimizer` costs two calls of its own `llm`, which `max_calls` does not count, at most `n_iterations`
 steps per class. Its `llm` must return each response whole, not one text per line.
 
+Each fit clones the optimizer, so every fit starts from a fresh one and the optimizer you pass does not change. The
+clone that ran is in `prompt_optimizer_` of the fitted generator, with its `critiques_`. Cloning copies the `llm` of the
+optimizer too. A function is not copied, so when the `llm` uses a network client, pass a function that calls it.
+
 Optimization needs enough held-out texts for the recall to rank prompts. In a benchmark with 15 minority texts, on
 the SMS Spam Collection and two newsgroups of 20 Newsgroups with Claude Haiku, the recall on 4 held-out texts moved in
 steps of 0.25, and the optimized prompt did not beat the fixed prompt. Use it for classes with a few dozen real texts
@@ -706,7 +746,8 @@ dropped decodings are counted in `n_rejected_`:
 The parents are exact for SMOTE when the class has fewer texts than the embedding has dimensions, the usual case for a
 language model encoder. Otherwise they are a sparse combination that reproduces the point. `n_parents` bounds the
 search to the nearest real embeddings, for classes of thousands of texts. A conditional generator has one decoder, so
-its `max_calls` is shared by all classes.
+its `max_calls` is shared by all classes. Each fit clones the decoder into `decoder_`, so the budget starts again at
+every fit and the decoder you pass does not change. As for an optimizer, a decoder must be possible to copy.
 
 In a benchmark with balanced classes of 75 texts, an LSA encoder, and Claude Haiku, `InterpolationGenerator` reached a
 balanced accuracy of 0.627 on the SMS Spam Collection against 0.901 for `PromptGenerator`, and was level with it on two

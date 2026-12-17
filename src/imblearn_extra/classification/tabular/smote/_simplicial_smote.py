@@ -3,6 +3,7 @@
 # Author: Georgios Douzas <gdouzas@icloud.com>
 # License: MIT
 
+from abc import ABCMeta, abstractmethod
 from collections.abc import Callable
 from itertools import combinations
 from numbers import Integral
@@ -17,6 +18,7 @@ from sklearn.utils import Tags, _safe_indexing, check_random_state
 from sklearn.utils._param_validation import HasMethods, Interval
 
 from ...._types import Array, FeatureArray, FloatArray, IntArray, RandomStateLike
+from ....utils import stack_samples
 from .._neighbors import DANGER_SHARE, share_of_other_classes
 
 NEIGHBORS_CONSTRAINT = [Interval(Integral, 1, None, closed='left'), HasMethods(['kneighbors', 'kneighbors_graph'])]
@@ -149,7 +151,7 @@ def _sample_simplices(
     return (points.tocsr() if sparse.issparse(points) else np.asarray(points)), drawn
 
 
-class _BaseSimplicialSMOTE(BaseOverSampler):
+class BaseSimplicialSMOTE(BaseOverSampler, metaclass=ABCMeta):
     """Generate samples inside the maximal simplices of the clique complex of each class to oversample."""
 
     _parameter_constraints: ClassVar[dict[str, list[object]]] = {
@@ -164,9 +166,9 @@ class _BaseSimplicialSMOTE(BaseOverSampler):
         tags.input_tags.sparse = True
         return tags
 
+    @abstractmethod
     def _graph_neighbors(self: Self) -> int | NearestNeighbors:
         """Return the number of neighbors, or the nearest neighbors estimator, of the minority graph."""
-        raise NotImplementedError
 
     def _reset(self: Self) -> None:
         """Reset the fitted attributes that the variant fills per class."""
@@ -188,7 +190,7 @@ class _BaseSimplicialSMOTE(BaseOverSampler):
         self._reset()
         self.nn_k_ = check_neighbors_object('k_neighbors', self._graph_neighbors(), additional_neighbor=1)
         self.simplices_: dict[object, list[IntArray]] = {}
-        X_resampled, y_resampled = [X], [y]
+        X_new, y_new = [], []
         for class_label, n_samples in self.sampling_strategy_.items():
             if n_samples == 0:
                 continue
@@ -200,15 +202,13 @@ class _BaseSimplicialSMOTE(BaseOverSampler):
             self.simplices_[class_label] = [class_indices[list(simplex)] for simplex in simplices]
             if not simplices:
                 continue
-            X_new, _ = _sample_simplices(X_class, simplices, n_samples, probabilities, random_state)
-            X_resampled.append(X_new.astype(X.dtype))
-            y_resampled.append(np.full(n_samples, class_label, dtype=y.dtype))
-        if isinstance(X, np.ndarray):
-            return np.vstack(X_resampled), np.hstack(y_resampled)
-        return type(X)(sparse.vstack(X_resampled, format=X.format)), np.hstack(y_resampled)
+            X_class_new, _ = _sample_simplices(X_class, simplices, n_samples, probabilities, random_state)
+            X_new.append(X_class_new.astype(X.dtype))
+            y_new.append(np.full(n_samples, class_label, dtype=y.dtype))
+        return stack_samples(X, X_new), np.hstack([y, *y_new])
 
 
-class SimplicialSMOTE(_BaseSimplicialSMOTE):
+class SimplicialSMOTE(BaseSimplicialSMOTE):
     """Simplicial SMOTE, which generates samples inside the simplices of the minority neighborhood complex.
 
     SMOTE places each synthetic sample on the segment between a minority sample and one of its neighbors, so it fills
@@ -260,7 +260,7 @@ class SimplicialSMOTE(_BaseSimplicialSMOTE):
     """
 
     _parameter_constraints: ClassVar[dict[str, list[object]]] = {
-        **_BaseSimplicialSMOTE._parameter_constraints,
+        **BaseSimplicialSMOTE._parameter_constraints,
         'k_neighbors': NEIGHBORS_CONSTRAINT,
     }
 
@@ -281,7 +281,7 @@ class SimplicialSMOTE(_BaseSimplicialSMOTE):
         return self.k_neighbors
 
 
-class SimplicialBorderlineSMOTE(_BaseSimplicialSMOTE):
+class SimplicialBorderlineSMOTE(BaseSimplicialSMOTE):
     """Simplicial Borderline-SMOTE, which generates samples inside the minority simplices that touch the border.
 
     As in Borderline-SMOTE, a minority sample is in danger when at least half, but not all, of its `m_neighbors`
@@ -339,7 +339,7 @@ class SimplicialBorderlineSMOTE(_BaseSimplicialSMOTE):
     """
 
     _parameter_constraints: ClassVar[dict[str, list[object]]] = {
-        **_BaseSimplicialSMOTE._parameter_constraints,
+        **BaseSimplicialSMOTE._parameter_constraints,
         'k_neighbors': NEIGHBORS_CONSTRAINT,
         'm_neighbors': NEIGHBORS_CONSTRAINT,
     }
@@ -382,7 +382,7 @@ class SimplicialBorderlineSMOTE(_BaseSimplicialSMOTE):
         return [simplex for simplex in simplices if in_danger[list(simplex)].any()], None
 
 
-class SimplicialADASYN(_BaseSimplicialSMOTE):
+class SimplicialADASYN(BaseSimplicialSMOTE):
     """Simplicial ADASYN, which draws the minority simplices that are harder to learn more often.
 
     As in ADASYN, the difficulty of a minority sample is the share of its `n_neighbors` nearest neighbors among all
@@ -436,7 +436,7 @@ class SimplicialADASYN(_BaseSimplicialSMOTE):
     """
 
     _parameter_constraints: ClassVar[dict[str, list[object]]] = {
-        **_BaseSimplicialSMOTE._parameter_constraints,
+        **BaseSimplicialSMOTE._parameter_constraints,
         'n_neighbors': NEIGHBORS_CONSTRAINT,
     }
 

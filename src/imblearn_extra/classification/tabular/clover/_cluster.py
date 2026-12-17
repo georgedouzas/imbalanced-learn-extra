@@ -1,4 +1,4 @@
-"""Implementation of the main class for clustering-based oversampling."""
+"""Oversample inside and between the clusters of the data."""
 
 # Author: Georgios Douzas <gdouzas@icloud.com>
 # License: MIT
@@ -6,8 +6,8 @@
 from __future__ import annotations
 
 import warnings
+from abc import ABCMeta, abstractmethod
 from collections import Counter, OrderedDict
-from collections.abc import Callable
 from numbers import Integral
 from typing import ClassVar, Self
 
@@ -34,18 +34,11 @@ from ...._types import (
     InterDistribution,
     IntraDistribution,
     RandomStateLike,
+    SamplingStrategy,
     TargetLike,
 )
-from ....utils import seed_unseeded
-from ._density import DensityDistributor
-from ._distribution import BaseDistributor
-
-
-def _vstack(blocks: list[FeatureArray]) -> FeatureArray:
-    """Stack data blocks vertically, keeping the sparse type and format of the first block."""
-    if isinstance(blocks[0], np.ndarray):
-        return np.vstack(blocks)
-    return type(blocks[0])(sparse.vstack(blocks, format=blocks[0].format))
+from ....utils import SEED_BOUND, seed_unseeded, stack_samples
+from ._distribution import BaseDistributor, DensityDistributor
 
 
 def _apportion(total: int, weights: list[float]) -> list[int]:
@@ -276,7 +269,248 @@ def generate_in_cluster(
     return X_new, y_new
 
 
-class ClusterOverSampler(BaseOverSampler):
+class BaseClusterOverSampler(BaseOverSampler, metaclass=ABCMeta):
+    """Cluster the data, distribute the samples across the clusters, and oversample inside and between them.
+
+    A subclass implements `_check_estimators`, which sets `oversampler_`, `clusterer_`, and `distributor_`. It overrides
+    `_accepts_sparse` and `_accepts_strings` when its estimators accept such data.
+    """
+
+    _parameter_constraints: ClassVar[dict[str, list[object]]] = {
+        **BaseOverSampler._parameter_constraints,
+        'raise_error': ['boolean'],
+        'n_jobs': [Integral, None],
+    }
+
+    @abstractmethod
+    def __init__(
+        self: Self,
+        sampling_strategy: SamplingStrategy | None,
+        random_state: RandomStateLike,
+        raise_error: bool,
+        n_jobs: int | None,
+    ) -> None:
+        super().__init__(sampling_strategy=sampling_strategy)
+        self.random_state = random_state
+        self.raise_error = raise_error
+        self.n_jobs = n_jobs
+
+    def __sklearn_tags__(self: Self) -> Tags:
+        """Declare sparse and string support only when the inner estimators support them."""
+        tags = super().__sklearn_tags__()
+        tags.input_tags.sparse = self._accepts_sparse()
+        tags.input_tags.string = self._accepts_strings()
+        return tags
+
+    def _accepts_sparse(self: Self) -> bool:
+        """Return whether the inner estimators accept sparse input."""
+        return False
+
+    def _accepts_strings(self: Self) -> bool:
+        """Return whether the oversampler accepts strings."""
+        return False
+
+    @abstractmethod
+    def _check_estimators(self: Self, X: FeatureArray, y: Array) -> Self:
+        """Set the oversampler, the clusterer, and the distributor.
+
+        Args:
+            X:
+                The data.
+
+            y:
+                The classes.
+
+        Returns:
+            The sampler.
+        """
+
+    def _clustering_data(self: Self, X: FeatureArray, y: Array) -> FeatureArray:
+        """Return the data in the space of the clusterer and the distributor."""
+        return X
+
+    def _sampling_transformer(self: Self) -> TransformerMixin | None:
+        """Return the fitted transformer to the space of the oversampler, or `None` for the original features."""
+        return None
+
+    def _check_X_y(  # noqa: N802
+        self: Self,
+        X: FeatureLike,
+        y: TargetLike,
+        accept_sparse: list[str] | None = None,
+    ) -> tuple[FeatureArray, Array, bool]:
+        """Validate the data, keeping strings only when the oversampler accepts them."""
+        y, binarize_y = check_target_type(y, indicate_one_vs_all=True)
+        X_array: FeatureArray
+        y_array: Array
+        X_array, y_array = validate_data(
+            self,
+            X=X,
+            y=y,
+            reset=True,
+            accept_sparse=['csr', 'csc'] if accept_sparse is None else accept_sparse,
+            dtype=None if self._accepts_strings() else 'numeric',
+        )
+        return X_array, y_array, binarize_y
+
+    def _cluster_sample(
+        self: Self,
+        clusters_data: list[tuple[dict[int, int], FeatureArray, Array]],
+        random_state: np.random.RandomState,
+    ) -> tuple[FeatureArray, Array] | None:
+        """Generate the samples of each cluster in parallel, each with a seed of its own."""
+        seeds = random_state.randint(SEED_BOUND, size=len(clusters_data))
+        generated_data = Parallel(n_jobs=self.n_jobs)(
+            delayed(generate_in_cluster)(self.oversampler_, self._sampling_transformer(), *data, random_state=seed)
+            for seed, data in zip(seeds, clusters_data, strict=True)
+        )
+        if generated_data:
+            X_generated, y_generated = zip(*generated_data, strict=True)
+            return stack_samples(X_generated[0], list(X_generated[1:])), np.concatenate(y_generated)
+        return None
+
+    def _intra_sample(
+        self: Self,
+        X: FeatureArray,
+        y: Array,
+        intra_counts: dict[ClusterClass, int],
+        random_state: np.random.RandomState,
+    ) -> tuple[FeatureArray, Array] | None:
+        """Generate the samples inside clusters."""
+        clusters_data = extract_intra_data(X, y, self.labels_, intra_counts)
+        return self._cluster_sample(clusters_data, random_state)
+
+    def _inter_sample(
+        self: Self,
+        X: FeatureArray,
+        y: Array,
+        inter_counts: dict[tuple[ClusterClass, ClusterClass], int],
+        random_state: np.random.RandomState,
+    ) -> tuple[FeatureArray, Array] | None:
+        """Generate the samples between neighboring clusters."""
+        clusters_data = extract_inter_data(X, y, self.labels_, inter_counts, self.random_state_)
+        return self._cluster_sample(clusters_data, random_state)
+
+    def _check_sampling_strategy(self: Self, y: Array) -> Self:
+        """Set the number of samples to generate per class from the strategy of the oversampler."""
+        self.sampling_strategy_ = check_sampling_strategy(
+            self.oversampler_.sampling_strategy,
+            y,
+            self._sampling_type,
+        )
+        return self
+
+    def _check(self: Self, X: FeatureArray, y: Array) -> Self:
+        """Set the random state, the inner estimators, and the sampling strategy."""
+        # Check random state
+        self.random_state_ = check_random_state(self.random_state)
+
+        # Check sparse input against the declared support
+        if sparse.issparse(X) and not self._accepts_sparse():
+            msg = f'{type(self).__name__} needs dense input, as its clusterer or oversampler rejects sparse data.'
+            raise TypeError(msg)
+
+        # Check estimators and sampling strategy
+        self._check_estimators(X, y)._check_sampling_strategy(y)
+
+        # Seed the inner estimators that have no seed of their own
+        for estimator in (self.oversampler_, self.clusterer_):
+            if estimator is not None:
+                seed_unseeded(estimator, self.random_state_)
+
+        return self
+
+    def _fit(self: Self, X: FeatureArray, y: Array, **fit_params: object) -> Self:
+        """Fit the clusterer and the distributor in the clustering space."""
+        X_clustering = self._clustering_data(X, y)
+
+        # Fit clusterer
+        if self.clusterer_ is not None:
+            self.clusterer_.fit(X_clustering, y, **fit_params)
+
+        # Extract labels and neighbors
+        self.labels_ = getattr(self.clusterer_, 'labels_', np.zeros(X.shape[0], dtype=int))
+        self.neighbors_ = getattr(self.clusterer_, 'neighbors_', None)
+
+        # fit distributor
+        self.distributor_.fit(X_clustering, y, labels=self.labels_, neighbors=self.neighbors_)
+
+        return self
+
+    def _fit_resample(
+        self: Self,
+        X: FeatureArray,
+        y: Array,
+        **fit_params: object,
+    ) -> tuple[FeatureArray, Array]:
+        """Fit the clusterer and the distributor, then generate the samples inside and between clusters."""
+        self._check(X, y)
+        if not any(self.sampling_strategy_.values()):
+            return X, y
+        return self._fit(X, y, **fit_params)._generate_samples(X, y)
+
+    def _generate_samples(self: Self, X: FeatureArray, y: Array) -> tuple[FeatureArray, Array]:
+        """Generate the samples inside and between clusters, following the fitted distribution."""
+
+        # Split the samples of each class across clusters and cluster pairs
+        intra_counts, inter_counts = _apportion_samples(
+            self.distributor_.intra_distribution_,
+            self.distributor_.inter_distribution_,
+            self.sampling_strategy_,
+        )
+
+        # Case when no samples are generated
+        if not any(intra_counts.values()) and not any(inter_counts.values()):
+            msg = 'No samples were generated. Try to modify the parameters of the clusterer or distributor.'
+            if self.raise_error:
+                raise ValueError(msg)
+            warnings.warn(msg, FitFailedWarning, stacklevel=1)
+
+        # Draw the seeds of the cluster jobs from the oversampler's random state
+        random_state = check_random_state(
+            self.oversampler_.get_params(deep=False).get('random_state', self.random_state_),
+        )
+
+        # Generate the samples inside and between clusters
+        samples = [
+            self._intra_sample(X, y, intra_counts, random_state),
+            self._inter_sample(X, y, inter_counts, random_state),
+        ]
+        X_new = [block[0] for block in samples if block is not None]
+        y_new = [block[1] for block in samples if block is not None]
+
+        # Set the sampling strategy to the generated counts
+        self.sampling_strategy_ = OrderedDict(sorted(Counter(np.concatenate([y[:0], *y_new]).tolist()).items()))
+
+        # Append the samples to the data, in the space of the oversampler
+        transformer = self._sampling_transformer()
+        X_original = X if transformer is None else transformer.transform(X)
+        return stack_samples(X_original, X_new), np.hstack([y, *y_new])
+
+    @_fit_context(prefer_skip_nested_validation=True)
+    def fit(self: Self, X: FeatureLike, y: TargetLike) -> Self:
+        """Check inputs and statistics of the sampler.
+
+        You should use `fit_resample` to generate the synthetic data.
+
+        Args:
+            X:
+                Data array.
+            y:
+                Target array.
+
+        Returns:
+            self:
+                Return the instance itself.
+        """
+        X_array: FeatureArray
+        y_array: Array
+        X_array, y_array, _ = self._check_X_y(X, y)
+        self._check(X_array, y_array)
+        return self
+
+
+class ClusterOverSampler(BaseClusterOverSampler):
     """A class that handles clustering-based oversampling.
 
     Any combination of oversampler, clusterer and distributor can
@@ -287,6 +521,13 @@ class ClusterOverSampler(BaseOverSampler):
     Args:
         oversampler:
             Oversampler to apply to each selected cluster.
+
+            - When an oversampler is given, it generates samples from the original features.
+
+            - When an imbalanced-learn `Pipeline` is given, its last step is the
+            oversampler, and the steps before it map the data to the space the samples
+            are generated in. The clusterer still works on the original features, and the
+            original samples are returned transformed, as the pipeline alone returns them.
 
         clusterer:
             Clusterer to apply to input space before oversampling.
@@ -374,7 +615,11 @@ class ClusterOverSampler(BaseOverSampler):
 
     Attributes:
         oversampler_ (imblearn.over_sampling.base.BaseOverSampler):
-            A fitted clone of the `oversampler` parameter.
+            A fitted clone of the `oversampler` parameter, or of its last step when it is a pipeline.
+
+        pipeline_transformer_ (imblearn.pipeline.Pipeline):
+            A fitted clone of the steps before the oversampler when the `oversampler`
+            parameter is a pipeline, or `None` otherwise.
 
         transformer_ (sklearn.base.TransformerMixin):
             A fitted clone of the `transformer` parameter or `None` when a
@@ -422,13 +667,11 @@ class ClusterOverSampler(BaseOverSampler):
     """
 
     _parameter_constraints: ClassVar[dict[str, list[object]]] = {
-        **BaseOverSampler._parameter_constraints,
+        **BaseClusterOverSampler._parameter_constraints,
         'sampling_strategy': [*BaseOverSampler._parameter_constraints['sampling_strategy'], None],
         'oversampler': [HasMethods(['fit_resample'])],
         'clusterer': [HasMethods(['fit']), None],
         'distributor': [HasMethods(['fit']), None],
-        'raise_error': ['boolean'],
-        'n_jobs': [Integral, None],
         'transformer': [HasMethods(['fit', 'transform']), None],
     }
 
@@ -440,24 +683,19 @@ class ClusterOverSampler(BaseOverSampler):
         raise_error: bool = True,
         random_state: RandomStateLike = None,
         n_jobs: int | None = None,
-        sampling_strategy: dict[int, int] | str | float | Callable[[Array], dict[int, int]] | None = None,
+        sampling_strategy: SamplingStrategy | None = None,
         transformer: TransformerMixin | None = None,
     ) -> None:
+        super().__init__(
+            sampling_strategy=sampling_strategy,
+            random_state=random_state,
+            raise_error=raise_error,
+            n_jobs=n_jobs,
+        )
         self.oversampler = oversampler
         self.clusterer = clusterer
         self.distributor = distributor
-        self.raise_error = raise_error
-        self.random_state = random_state
-        self.n_jobs = n_jobs
-        self.sampling_strategy = sampling_strategy
         self.transformer = transformer
-
-    def __sklearn_tags__(self: Self) -> Tags:
-        """Declare sparse and string support only when the inner estimators support them."""
-        tags = super().__sklearn_tags__()
-        tags.input_tags.sparse = self._accepts_sparse()
-        tags.input_tags.string = self._accepts_strings()
-        return tags
 
     def _accepts_sparse(self: Self) -> bool:
         """Return whether the oversampler and the clusterer accept sparse input."""
@@ -468,99 +706,17 @@ class ClusterOverSampler(BaseOverSampler):
         """Return whether the oversampler accepts strings, which the transformer maps to the clustering space."""
         return bool(get_tags(self.oversampler).input_tags.string)
 
-    def _check_X_y(  # noqa: N802
-        self: Self,
-        X: FeatureLike,
-        y: TargetLike,
-        accept_sparse: list[str] | None = None,
-    ) -> tuple[FeatureArray, Array, bool]:
-        """Validate the data, keeping strings only when the oversampler accepts them."""
-        y, binarize_y = check_target_type(y, indicate_one_vs_all=True)
-        X_array: FeatureArray
-        y_array: Array
-        X_array, y_array = validate_data(
-            self,
-            X=X,
-            y=y,
-            reset=True,
-            accept_sparse=['csr', 'csc'] if accept_sparse is None else accept_sparse,
-            dtype=None if self._accepts_strings() else 'numeric',
-        )
-        return X_array, y_array, binarize_y
-
-    @_fit_context(prefer_skip_nested_validation=True)
-    def fit(self: Self, X: FeatureLike, y: TargetLike) -> Self:
-        """Check inputs and statistics of the sampler.
-
-        You should use `fit_resample` to generate the synthetic data.
-
-        Args:
-            X:
-                Data array.
-            y:
-                Target array.
-
-        Returns:
-            self:
-                Return the instance itself.
-        """
-        X_array: FeatureArray
-        y_array: Array
-        X_array, y_array, _ = self._check_X_y(X, y)
-        self._check(X_array, y_array)
-        return self
-
-    def _cluster_sample(
-        self: Self,
-        clusters_data: list[tuple[dict[int, int], FeatureArray, Array]],
-        random_state: np.random.RandomState,
-    ) -> tuple[FeatureArray, Array] | None:
-        seeds = random_state.randint(np.iinfo(np.int32).max, size=len(clusters_data))
-        generated_data = Parallel(n_jobs=self.n_jobs)(
-            delayed(generate_in_cluster)(self.oversampler_, self._pipeline_transformer, *data, random_state=seed)
-            for seed, data in zip(seeds, clusters_data, strict=True)
-        )
-        if generated_data:
-            X_generated, y_generated = zip(*generated_data, strict=True)
-            return _vstack(list(X_generated)), np.concatenate(y_generated)
-        return None
-
-    def _intra_sample(
-        self: Self,
-        X: FeatureArray,
-        y: Array,
-        intra_counts: dict[ClusterClass, int],
-        random_state: np.random.RandomState,
-    ) -> tuple[FeatureArray, Array] | None:
-        clusters_data = extract_intra_data(X, y, self.labels_, intra_counts)
-        return self._cluster_sample(clusters_data, random_state)
-
-    def _inter_sample(
-        self: Self,
-        X: FeatureArray,
-        y: Array,
-        inter_counts: dict[tuple[ClusterClass, ClusterClass], int],
-        random_state: np.random.RandomState,
-    ) -> tuple[FeatureArray, Array] | None:
-        clusters_data = extract_inter_data(X, y, self.labels_, inter_counts, self.random_state_)
-        return self._cluster_sample(clusters_data, random_state)
-
     def _check_estimators(self: Self, X: FeatureArray, y: Array) -> Self:
-
+        """Clone the given estimators, and split a pipeline into its transformer and its oversampler."""
         # Check transformer and oversampler
         self.transformer_: TransformerMixin | None = None if self.transformer is None else clone(self.transformer)
-        if isinstance(self.oversampler, Pipeline):
-            msg = (
-                'Passing a `Pipeline` as `oversampler` is deprecated in 0.3.0 and will be removed in 0.5.0. Pass the '
-                'oversampler alone and the preceding steps as `transformer`, which maps the data to the clustering '
-                'space while the samples are generated from the original features.'
-            )
-            warnings.warn(msg, FutureWarning, stacklevel=2)
-            if self.oversampler.steps[:-1]:
-                self._pipeline_transformer: TransformerMixin | None = Pipeline(self.oversampler.steps[:-1]).fit(X, y)
-            self.oversampler_ = clone(self.oversampler.steps[-1][-1])
-        else:
-            self.oversampler_ = clone(self.oversampler)
+        self.pipeline_transformer_: TransformerMixin | None = None
+        oversampler = self.oversampler
+        if isinstance(oversampler, Pipeline):
+            if len(oversampler.steps) > 1:
+                self.pipeline_transformer_ = clone(Pipeline(oversampler.steps[:-1])).fit(X, y)
+            oversampler = oversampler.steps[-1][-1]
+        self.oversampler_ = clone(oversampler)
 
         # Override the sampling strategy of the oversampler when one is given
         if self.sampling_strategy is not None:
@@ -581,121 +737,10 @@ class ClusterOverSampler(BaseOverSampler):
             self.distributor_ = DensityDistributor() if self.distributor is None else clone(self.distributor)
         return self
 
-    def _check_sampling_strategy(self: Self, y: Array) -> Self:
-        self.sampling_strategy_ = check_sampling_strategy(
-            self.oversampler_.sampling_strategy,
-            y,
-            self._sampling_type,
-        )
-        return self
+    def _clustering_data(self: Self, X: FeatureArray, y: Array) -> FeatureArray:
+        """Return the data mapped by the transformer, when one is given."""
+        return X if self.transformer_ is None else self.transformer_.fit_transform(X, y)
 
-    def _check(self: Self, X: FeatureArray, y: Array) -> Self:
-
-        # Check random state
-        self.random_state_ = check_random_state(self.random_state)
-
-        # Check transformers
-        self.transformer_ = None
-        self._pipeline_transformer = None
-
-        # Check sparse input against the declared support
-        if sparse.issparse(X) and not self._accepts_sparse():
-            msg = f'{type(self).__name__} needs dense input, as its clusterer or oversampler rejects sparse data.'
-            raise TypeError(msg)
-
-        # Check estimators and sampling strategy
-        self._check_estimators(X, y)._check_sampling_strategy(y)
-
-        # Seed the inner estimators that have no seed of their own
-        for estimator in (self.oversampler_, self.clusterer_):
-            if estimator is not None:
-                seed_unseeded(estimator, self.random_state_)
-
-        return self
-
-    def _fit(self: Self, X: FeatureArray, y: Array, **fit_params: object) -> Self:
-
-        # Map the data to the clustering space
-        X_clustering = X if self.transformer_ is None else self.transformer_.fit_transform(X, y)
-
-        # Fit clusterer
-        if self.clusterer_ is not None:
-            self.clusterer_.fit(X_clustering, y, **fit_params)
-
-        # Extract labels and neighbors
-        self.labels_ = getattr(self.clusterer_, 'labels_', np.zeros(X.shape[0], dtype=int))
-        self.neighbors_ = getattr(self.clusterer_, 'neighbors_', None)
-
-        # fit distributor
-        self.distributor_.fit(X_clustering, y, labels=self.labels_, neighbors=self.neighbors_)
-
-        return self
-
-    def _fit_resample(
-        self: Self,
-        X: FeatureArray,
-        y: Array,
-        **fit_params: object,
-    ) -> tuple[FeatureArray, Array]:
-        """Fit the clusterer and the distributor, then generate the samples inside and between clusters."""
-        self._check(X, y)
-        if not any(self.sampling_strategy_.values()):
-            return X, y
-        return self._fit(X, y, **fit_params)._generate_samples(X, y)
-
-    def _generate_samples(self: Self, X: FeatureArray, y: Array) -> tuple[FeatureArray, Array]:
-        """Generate the samples inside and between clusters, following the fitted distribution."""
-
-        # Split the samples of each class across clusters and cluster pairs
-        intra_counts, inter_counts = _apportion_samples(
-            self.distributor_.intra_distribution_,
-            self.distributor_.inter_distribution_,
-            self.sampling_strategy_,
-        )
-
-        # Case when no samples are generated
-        if not any(intra_counts.values()) and not any(inter_counts.values()):
-            msg = 'No samples were generated. Try to modify the parameters of the clusterer or distributor.'
-            if self.raise_error:
-                raise ValueError(msg)
-            warnings.warn(msg, FitFailedWarning, stacklevel=1)
-
-        # Draw the seeds of the cluster jobs from the oversampler's random state
-        random_state = check_random_state(
-            self.oversampler_.get_params(deep=False).get('random_state', self.random_state_),
-        )
-
-        # Intracluster oversampling
-        data_intra = self._intra_sample(X, y, intra_counts, random_state)
-        if data_intra is not None:
-            X_intra_new, y_intra_new = data_intra
-        else:
-            X_intra_new, y_intra_new = None, None
-        intra_count: Counter = Counter(y_intra_new)
-
-        # Intercluster oversampling
-        data_inter = self._inter_sample(X, y, inter_counts, random_state)
-        if data_inter is not None:
-            X_inter_new, y_inter_new = data_inter
-        else:
-            X_inter_new, y_inter_new = None, None
-        inter_count: Counter = Counter(y_inter_new)
-
-        # Set sampling strategy
-        self.sampling_strategy_ = OrderedDict({})
-        for class_label in set(intra_count.keys()).union(inter_count.keys()):
-            self.sampling_strategy_[class_label] = intra_count.get(class_label, 0) + inter_count.get(class_label, 0)
-
-        # Stack resampled data
-        X_resampled_unstacked = [
-            self._pipeline_transformer.transform(X) if self._pipeline_transformer is not None else X,
-            X_intra_new,
-            X_inter_new,
-        ]
-        y_resampled_unstacked = [y, y_intra_new, y_inter_new]
-        X_resampled, y_resampled = (
-            _vstack([X for X in X_resampled_unstacked if X is not None]),
-            np.hstack([y for y in y_resampled_unstacked if y is not None]),
-        )
-
-        return X_resampled, y_resampled
+    def _sampling_transformer(self: Self) -> TransformerMixin | None:
+        """Return the fitted steps before the oversampler, when the oversampler is a pipeline."""
+        return self.pipeline_transformer_

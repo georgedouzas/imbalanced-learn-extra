@@ -6,8 +6,11 @@
 import inspect
 
 import numpy as np
+from scipy import sparse
 
-from ._types import EstimatorT
+from ._types import Array, EstimatorT, FeatureArray
+
+SEED_BOUND = np.iinfo(np.int32).max
 
 
 def is_conditional(generator: object) -> bool:
@@ -52,5 +55,49 @@ def seed_unseeded(estimator: EstimatorT, random_state: np.random.RandomState) ->
         3
     """
     if estimator.get_params(deep=False).get('random_state', 0) is None:
-        estimator.set_params(random_state=random_state.randint(np.iinfo(np.int32).max))
+        estimator.set_params(random_state=random_state.randint(SEED_BOUND))
     return estimator
+
+
+def stack_samples(X: FeatureArray, blocks: list[FeatureArray]) -> FeatureArray:
+    """Stack blocks of samples below the data, keeping the sparse type and format of the data.
+
+    Args:
+        X:
+            The data.
+
+        blocks:
+            The blocks of samples to append.
+
+    Returns:
+        The stacked samples, of the type of the data.
+
+    Examples:
+        >>> import numpy as np
+        >>> from scipy import sparse
+        >>> from imblearn_extra.utils import stack_samples
+        >>> stack_samples(sparse.csr_matrix([[1, 0]]), [np.array([[0, 2]])]).toarray().tolist()
+        [[1, 0], [0, 2]]
+    """
+    if isinstance(X, np.ndarray):
+        return np.vstack([X, *blocks])
+    return type(X)(sparse.vstack([X, *(sparse.csr_array(block) for block in blocks)], format=X.format))
+
+
+def to_dense(X: FeatureArray) -> Array:
+    """Return the data as a dense array.
+
+    Args:
+        X:
+            The dense or sparse data.
+
+    Returns:
+        The dense array, the data itself when it is dense.
+
+    Examples:
+        >>> from scipy import sparse
+        >>> from imblearn_extra.utils import to_dense
+        >>> to_dense(sparse.csr_matrix([[1, 0]])).tolist()
+        [[1, 0]]
+    """
+    return X if isinstance(X, np.ndarray) else X.toarray()

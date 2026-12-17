@@ -11,8 +11,7 @@ from sklearn.base import BaseEstimator
 from sklearn.utils._param_validation import Interval
 
 from ...._types import LLM
-from ._calls import check_strings
-from ._templates import template_fields
+from ._base import check_strings, template_fields
 
 GRADIENT_PROMPT = """You are improving a prompt that asks a language model to write new examples of a class, which are \
 added to the training data of a classifier.

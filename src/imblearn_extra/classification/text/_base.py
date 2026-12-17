@@ -1,13 +1,18 @@
-"""Validate texts and their embeddings."""
+"""Validate texts and their embeddings, and share the input of the text oversamplers."""
 
 # Author: Georgios Douzas <gdouzas@icloud.com>
 # License: MIT
 
 from collections.abc import Sequence
+from typing import Self
 
 import numpy as np
+import numpy.typing as npt
+from imblearn.over_sampling.base import BaseOverSampler
+from imblearn.utils import check_target_type
+from sklearn.utils import Tags, check_consistent_length
 
-from ..._types import Embedder, FloatArray, ObjectArray
+from ..._types import Array, Embedder, FloatArray, ObjectArray, TargetLike
 from ...errors import InvalidOutputError
 
 
@@ -58,3 +63,27 @@ def embed(embedder: Embedder, texts: Sequence[str] | ObjectArray) -> FloatArray:
         f'{embeddings.shape} for {len(texts)} texts instead.'
     )
     raise InvalidOutputError(error_msg)
+
+
+class BaseTextOverSampler(BaseOverSampler):
+    """Take a one-dimensional sequence of texts as the input of an oversampler."""
+
+    def __sklearn_tags__(self: Self) -> Tags:
+        """Declare that the sampler takes a one-dimensional sequence of texts instead of a feature matrix."""
+        tags = super().__sklearn_tags__()
+        tags.input_tags.two_d_array = False
+        tags.input_tags.string = True
+        tags.input_tags.sparse = False
+        tags.input_tags.dataframe = False
+        return tags
+
+    def _check_X_y(  # noqa: N802
+        self: Self,
+        X: npt.ArrayLike,
+        y: TargetLike,
+    ) -> tuple[ObjectArray, Array, bool]:
+        """Validate the texts and the labels."""
+        y, binarize_y = check_target_type(y, indicate_one_vs_all=True)
+        texts = check_texts(X)
+        check_consistent_length(texts, y)
+        return texts, np.asarray(y), binarize_y

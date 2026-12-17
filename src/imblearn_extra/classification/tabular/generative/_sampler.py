@@ -6,34 +6,25 @@
 import warnings
 from collections.abc import Callable
 from numbers import Integral, Real
-from typing import ClassVar, Self
+from typing import Any, ClassVar, Self
 
 import numpy as np
 from imblearn.over_sampling.base import BaseOverSampler
 from imblearn.utils import check_neighbors_object
-from scipy import sparse
 from sklearn.base import clone
 from sklearn.neighbors import NearestNeighbors
 from sklearn.utils import Tags, check_random_state
 from sklearn.utils._param_validation import HasMethods, Interval
 
 from ...._types import Array, BoolArray, FeatureArray, FloatArray, Generator, IntArray, RandomStateLike
-from ....errors import InvalidOutputError, MissingMethodError
-from ....utils import is_conditional, seed_unseeded
+from ....errors import InvalidOutputError
+from ....utils import is_conditional, seed_unseeded, stack_samples, to_dense
+from ..._base import BaseIterativeOverSampler
 from .._neighbors import DANGER_SHARE, share_of_other_classes
 from ._generators import AdversarialRandomForest
 
 MIN_CLASS_SIZE = 30
 MAX_DRAWS = 10
-GENERATOR_METHODS = ('fit', 'sample')
-
-
-def _check_generator(generator: Generator) -> None:
-    """Raise when the generator lacks a method of the generator protocol, naming the method."""
-    for method in GENERATOR_METHODS:
-        if not callable(getattr(generator, method, None)):
-            error_msg = f'The generator {generator!r} has no `{method}` method, so it cannot generate samples.'
-            raise MissingMethodError(error_msg)
 
 
 def _nearest_distances(X: FloatArray, queries: FloatArray, exclude_self: bool) -> FloatArray:
@@ -43,7 +34,7 @@ def _nearest_distances(X: FloatArray, queries: FloatArray, exclude_self: bool) -
     return distances[:, -1]
 
 
-class GenerativeOverSampler(BaseOverSampler):
+class GenerativeOverSampler(BaseIterativeOverSampler):
     """Generative oversampler, which draws the synthetic samples of each class from a generative model.
 
     A generator is any object with `fit` and `sample`. An unconditional generator, with `fit(X)` and
@@ -120,9 +111,10 @@ class GenerativeOverSampler(BaseOverSampler):
         [(0, 400), (1, 400)]
     """
 
-    _parameter_constraints: ClassVar[dict[str, list[object] | str]] = {
+    _unmet_hint: ClassVar[str] = 'Its samples are too close to the real ones, so lower `min_distance_quantile`.'
+    _parameter_constraints: ClassVar[dict[str, list[object]]] = {
         **BaseOverSampler._parameter_constraints,
-        'generator': 'no_validation',
+        'generator': [HasMethods(['fit', 'sample']), None],
         'overlap_class': ['boolean'],
         'k_neighbors': [Interval(Integral, 1, None, closed='left'), HasMethods(['kneighbors', 'kneighbors_graph'])],
         'min_distance_quantile': [Interval(Real, 0, 1, closed='both'), None],
@@ -169,7 +161,6 @@ class GenerativeOverSampler(BaseOverSampler):
     ) -> None:
         """Fit the generator once with the encoded classes, or a clone per class to oversample."""
         generator = AdversarialRandomForest() if self.generator is None else self.generator
-        _check_generator(generator)
         self.generators_: dict[object, Generator] = {}
         oversampled = [label for label, n_samples in self.sampling_strategy_.items() if n_samples > 0]
         for label in oversampled:
@@ -210,50 +201,47 @@ class GenerativeOverSampler(BaseOverSampler):
             raise InvalidOutputError(error_msg)
         return samples
 
+    def _min_distance(self: Self, X_class: FloatArray) -> float:
+        """Return the distance to the closest real sample below which a synthetic sample of the class is rejected."""
+        if self.min_distance_quantile is None or X_class.shape[0] < 2:  # noqa: PLR2004
+            return 0.0
+        nearest = _nearest_distances(X_class, X_class, exclude_self=True)
+        return float(np.quantile(nearest, self.min_distance_quantile))
+
+    def _sample_round(
+        self: Self,
+        X: FeatureArray,
+        y: Array,
+        missing: dict[Any, int],
+        round_: int,
+        random_state: np.random.RandomState,
+        round_params: dict[str, Any],
+    ) -> tuple[FeatureArray, Array]:
+        """Draw the missing samples of the class and return those that are not copies of real ones."""
+        [(label, n_missing)] = missing.items()
+        samples = self._draw(label, round_params['code'], n_missing, X.shape[1])
+        if self.min_distance_quantile is not None:
+            kept = _nearest_distances(X, samples, exclude_self=False) >= self.min_distances_[label]
+            self.n_rejected_[label] += int(np.sum(~kept))
+            samples = samples[kept]
+        return samples, np.full(samples.shape[0], label, dtype=y.dtype)
+
     def _fit_resample(self: Self, X: FeatureArray, y: Array) -> tuple[FeatureArray, Array]:
         """Generate the samples of every class to oversample with its generator."""
         random_state = check_random_state(self.random_state)
-        X_input = X
-        X = np.asarray(X if isinstance(X, np.ndarray) else X.toarray(), dtype=np.float64)
+        X_dense = np.asarray(to_dense(X), dtype=np.float64)
         classes, codes = np.unique(y, return_inverse=True)
-        overlap = self._overlap(X, y)
+        overlap = self._overlap(X_dense, y)
         self.overlap_indices_ = np.flatnonzero(overlap)
-        self._fit_generators(X, y, codes, overlap, random_state)
-        self.min_distances_: dict[object, float] = {}
-        self.n_rejected_: dict[object, int] = {}
-        X_resampled, y_resampled = [], [y]
+        self._fit_generators(X_dense, y, codes, overlap, random_state)
+        self.min_distances_ = {label: self._min_distance(X_dense[y == label]) for label in self.generators_}
+        self.n_rejected_ = dict.fromkeys(self.generators_, 0)
+        X_new: list[FeatureArray] = []
+        y_new: list[Array] = []
         for label in self.generators_:
-            n_samples = self.sampling_strategy_[label]
-            X_class = X[y == label]
-            min_distance = 0.0
-            if self.min_distance_quantile is not None and X_class.shape[0] > 1:
-                nearest = _nearest_distances(X_class, X_class, exclude_self=True)
-                min_distance = float(np.quantile(nearest, self.min_distance_quantile))
-            self.min_distances_[label] = min_distance
-            self.n_rejected_[label] = 0
-            accepted: list[FloatArray] = []
-            n_missing = n_samples
-            for _ in range(MAX_DRAWS):
-                samples = self._draw(label, int(np.flatnonzero(classes == label)[0]), n_missing, X.shape[1])
-                if self.min_distance_quantile is not None:
-                    kept = _nearest_distances(X, samples, exclude_self=False) >= min_distance
-                    self.n_rejected_[label] += int(np.sum(~kept))
-                    samples = samples[kept]
-                accepted.append(samples)
-                n_missing -= samples.shape[0]
-                if n_missing == 0:
-                    break
-            if n_missing > 0:
-                warnings.warn(
-                    f'Class {label} is {n_missing} samples short after {MAX_DRAWS} draws, since the generator keeps '
-                    'returning samples too close to the real ones.',
-                    UserWarning,
-                    stacklevel=2,
-                )
-            X_new = np.vstack(accepted).astype(X_input.dtype)
-            X_resampled.append(X_new)
-            y_resampled.append(np.full(X_new.shape[0], label, dtype=y.dtype))
-        if isinstance(X_input, np.ndarray):
-            return np.vstack([X_input, *X_resampled]), np.hstack(y_resampled)
-        X_stacked = sparse.vstack([X_input, *(sparse.csr_array(X_new) for X_new in X_resampled)], format=X_input.format)
-        return type(X_input)(X_stacked), np.hstack(y_resampled)
+            missing = {label: self.sampling_strategy_[label]}
+            code = int(np.flatnonzero(classes == label)[0])
+            X_class, y_class = self._refill(X_dense, y, missing, MAX_DRAWS, random_state, {'code': code})
+            X_new.extend(X_class)
+            y_new.extend(y_class)
+        return stack_samples(X, [block.astype(X.dtype) for block in X_new]), np.hstack([y, *y_new])

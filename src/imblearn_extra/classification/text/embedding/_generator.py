@@ -10,17 +10,50 @@ from typing import Any, ClassVar, Self
 import numpy as np
 import numpy.typing as npt
 from imblearn.over_sampling import SMOTE
+from scipy.optimize import nnls
 from sklearn.base import BaseEstimator, _fit_context, clone
+from sklearn.neighbors import NearestNeighbors
 from sklearn.utils import Tags, check_random_state
 from sklearn.utils._param_validation import HasMethods, Interval
 from sklearn.utils.validation import check_is_fitted
 
-from ...._types import Decoder, Embedder, RandomStateLike, TargetLike
+from ...._types import Decoder, Embedder, FloatArray, IntArray, RandomStateLike, TargetLike
 from ....errors import CallBudgetExhaustedError
-from .._texts import check_texts, embed
-from ._parents import recover_parents
+from ....utils import SEED_BOUND
+from .._base import check_texts, embed
 
-SEED_BOUND = np.iinfo(np.int32).max
+MIN_WEIGHT = 1e-3
+SUM_PENALTY = 1e3
+
+
+def _convex_weights(target: FloatArray, vertices: FloatArray) -> FloatArray:
+    """Return the non-negative weights, summing to one, whose combination of the vertices is closest to the target."""
+    scale = SUM_PENALTY * max(1.0, float(np.abs(vertices).max(initial=0.0)))
+    matrix = np.vstack([vertices.T, np.full(vertices.shape[0], scale)])
+    weights, _ = nnls(matrix, np.append(target, scale))
+    weights[weights < MIN_WEIGHT] = 0.0
+    total = weights.sum()
+    if total == 0:
+        weights[np.argmin(np.linalg.norm(vertices - target, axis=1))] = 1.0
+        return weights
+    return weights / total
+
+
+def _recover_parents(
+    points: FloatArray,
+    candidates: FloatArray,
+    n_parents: int | None,
+) -> list[tuple[IntArray, FloatArray]]:
+    """Return the indices and weights of the candidates whose convex combination reproduces each point."""
+    n_neighbors = candidates.shape[0] if n_parents is None else min(n_parents, candidates.shape[0])
+    _, neighbors = NearestNeighbors(n_neighbors=n_neighbors).fit(candidates).kneighbors(points)
+    parents = []
+    for point, indices in zip(points, neighbors, strict=True):
+        weights = _convex_weights(point, candidates[indices])
+        kept = weights > 0
+        order = np.argsort(indices[kept])
+        parents.append((indices[kept][order], weights[kept][order]))
+    return parents
 
 
 class InterpolationGenerator(BaseEstimator):
@@ -72,6 +105,9 @@ class InterpolationGenerator(BaseEstimator):
 
         embeddings_ (numpy.ndarray):
             The embeddings of the real texts.
+
+        decoder_ (object):
+            The clone of the `decoder` that writes the texts, which holds the state of the decoding.
 
         n_decoded_ (int):
             The number of texts decoded so far.
@@ -148,12 +184,13 @@ class InterpolationGenerator(BaseEstimator):
         self.texts_ = check_texts(X)
         self.labels_ = np.asarray(y)
         self.embeddings_ = embed(self.embedder, self.texts_)
+        self.decoder_ = clone(self.decoder, safe=False)
         self.random_state_ = check_random_state(self.random_state)
         self.n_decoded_ = 0
         self.n_rejected_ = 0
         return self
 
-    def _synthetic_points(self: Self, n_samples: int, y: Hashable) -> npt.NDArray[np.floating[Any]]:
+    def _synthetic_points(self: Self, n_samples: int, y: Hashable) -> FloatArray:
         """Return new points of the class from the oversampler, run on the embeddings of every class."""
         oversampler = SMOTE() if self.oversampler is None else clone(self.oversampler)
         params = oversampler.get_params(deep=False)
@@ -189,15 +226,15 @@ class InterpolationGenerator(BaseEstimator):
         is_class = self.labels_ == y
         class_texts, class_embeddings = self.texts_[is_class], self.embeddings_[is_class]
         decoded: list[str] = []
-        targets: list[npt.NDArray[np.floating[Any]]] = []
+        targets: list[FloatArray] = []
         radii: list[float] = []
         for point, (indices, weights) in zip(
             points,
-            recover_parents(points, class_embeddings, self.n_parents),
+            _recover_parents(points, class_embeddings, self.n_parents),
             strict=True,
         ):
             try:
-                text = self.decoder.decode([str(text) for text in class_texts[indices]], weights.tolist())
+                text = self.decoder_.decode([str(text) for text in class_texts[indices]], weights.tolist())
             except CallBudgetExhaustedError:
                 if not decoded:
                     raise

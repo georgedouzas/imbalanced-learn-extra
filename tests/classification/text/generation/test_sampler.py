@@ -60,6 +60,7 @@ INSTRUCTION = ' Use short sentences.'
 N_ITERATIONS = 2
 N_ROUNDS = 5
 VOCABULARY = ['good', 'great', 'nice', 'bad', 'awful', 'poor', 'movie', 'film', 'plot', 'acting', 'music', 'story']
+CANDIDATES = [(['good', 'great'], 0.5), (['good', 'good'], 0.0), (['good'], 0.0)]
 
 
 class LLM:
@@ -143,6 +144,24 @@ class RefiningGenerator(FixedGenerator):
     def refine(self, feedback):
         """Record the feedback."""
         self.feedback_.append(feedback)
+
+
+class SizedGenerator(RefiningGenerator):
+    """Ask for one review per round, and record the number asked for."""
+
+    def fit(self, X, y):
+        """Store the real reviews and reset the sizes."""
+        self.sizes_ = []
+        return super().fit(X, y)
+
+    def round_size(self, n_samples):
+        """Return one review."""
+        return 1
+
+    def sample(self, n_samples=1):
+        """Record the number of reviews asked for and return a new one."""
+        self.sizes_.append(n_samples)
+        return [f'awful {VOCABULARY[len(self.sizes_) - 1]}']
 
 
 class AppendingOptimizer:
@@ -261,7 +280,7 @@ def test_rounds_run_out():
         filters=[NoveltyFilter()],
         max_rounds=3,
     )
-    with pytest.warns(UserWarning, match=r'3 rounds were run\. Texts obtained per class: \{0: 0\}'):
+    with pytest.warns(UserWarning, match=r'3 rounds were run\. Samples obtained per class: \{0: 0 of 5\}'):
         sampler.fit_resample(TEXTS, LABELS)
     assert sampler.generators_[0].calls_ == 3  # noqa: PLR2004
 
@@ -269,7 +288,7 @@ def test_rounds_run_out():
 def test_generator_returns_nothing():
     """Test that rounds in which the generator writes nothing add no text and end in the warning."""
     sampler = TextOverSampler(FixedGenerator(reviews=[]), WordCounts(), filters=[], max_rounds=2)
-    with pytest.warns(UserWarning, match=r'2 rounds were run\. Texts obtained per class: \{0: 0\}'):
+    with pytest.warns(UserWarning, match=r'2 rounds were run\. Samples obtained per class: \{0: 0 of 5\}'):
         _, labels_resampled = sampler.fit_resample(TEXTS, LABELS)
     assert sampler.history_ == []
     assert len(labels_resampled) == len(TEXTS)
@@ -288,7 +307,7 @@ def test_budget_spent():
     """Test that the sampler stops and warns when the generator spends its LLM call budget."""
     generator = PromptGenerator(LLM(word='bad', n_returned=1), max_calls=2)
     sampler = TextOverSampler(generator, WordCounts(), filters=[], random_state=0)
-    with pytest.warns(UserWarning, match=r'the LLM call budget was spent\. Texts obtained per class: \{0: 2\}'):
+    with pytest.warns(UserWarning, match=r'the LLM call budget was spent\. Samples obtained per class: \{0: 2 of 5\}'):
         sampler.fit_resample(TEXTS, LABELS)
     assert len(sampler.generators_[0].llm.prompts) == sampler.generators_[0].n_calls_ == 2  # noqa: PLR2004
 
@@ -298,7 +317,7 @@ def test_budget_per_class():
     generator = PromptGenerator(LLM(word='bad', n_returned=1), max_calls=1)
     sampler = TextOverSampler(generator, WordCounts(), filters=[], random_state=0)
     labels = LABELS + [2] * len(NEUTRAL)
-    with pytest.warns(UserWarning, match=r'budget was spent\. Texts obtained per class: \{0: 1, 2: 1\}'):
+    with pytest.warns(UserWarning, match=r'budget was spent\. Samples obtained per class: \{0: 1 of 5, 2: 1 of 6\}'):
         sampler.fit_resample(TEXTS + NEUTRAL, labels)
     assert [generator.n_calls_ for generator in sampler.generators_.values()] == [1, 1]
 
@@ -328,24 +347,71 @@ def test_validation_texts_never_reach_the_model():
     assert sampler.generators_[0].texts_.size == len(NEGATIVE) - len(held_out)
 
 
-def test_rejections_reach_the_generator():
-    """Test that the feedback of a round lists a verbatim copy with the novelty filter as its reason."""
+@pytest.mark.parametrize(('reviews', 'diversity'), CANDIDATES)
+def test_feedback_diversity(reviews, diversity):
+    """Test that the diversity is one minus the mean cosine similarity, and zero for fewer than two texts."""
     sampler = TextOverSampler(
-        RefiningGenerator(reviews=['bad movie']),
+        RefiningGenerator(reviews=reviews),
         WordCounts(),
-        filters=[NoveltyFilter()],
+        filters=[],
         max_rounds=1,
         validation_size=VALIDATION_SIZE,
         random_state=0,
     )
     with pytest.warns(UserWarning, match='not met'):
         sampler.fit_resample(TEXTS, LABELS)
-    feedback = sampler.generators_[0].feedback_[0]
-    assert feedback['rejected'] == [('bad movie', 'NoveltyFilter')]
-    assert feedback['n_candidates'] == 1
-    assert feedback['n_accepted'] == 0
-    assert 0 <= feedback['recall'] <= 1
-    assert sampler.feedback_[0] == [feedback]
+    [feedback] = sampler.feedback_[0]
+    assert feedback['diversity'] == pytest.approx(diversity)
+
+
+def test_feedback_reaches_the_generator():
+    """Test that the feedback holds the class, the round, the recall, the missed texts, and the rejected texts."""
+    sampler = TextOverSampler(
+        RefiningGenerator(reviews=['bad movie', 'awful story']),
+        WordCounts(),
+        filters=[NoveltyFilter()],
+        max_rounds=2,
+        validation_size=VALIDATION_SIZE,
+        random_state=0,
+    )
+    with pytest.warns(UserWarning, match='not met'):
+        sampler.fit_resample(TEXTS, LABELS)
+    first, second = sampler.generators_[0].feedback_
+    held_out = [TEXTS[index] for index in sampler.validation_indices_[0]]
+    assert sampler.feedback_[0] == [first, second]
+    assert (first['class'], first['round'], second['round']) == (0, 0, 1)
+    assert set(first['misclassified']) <= set(held_out)
+    assert first['recall'] == pytest.approx(1 - len(first['misclassified']) / len(held_out))
+    assert first['rejected'] == [('bad movie', 'NoveltyFilter')]
+    assert (first['n_candidates'], first['n_accepted']) == (2, 1)
+
+
+def test_round_size_of_a_custom_generator():
+    """Test that a refining generator with `round_size` sets how many texts each round asks for."""
+    sampler = TextOverSampler(
+        SizedGenerator(),
+        WordCounts(),
+        filters=[],
+        max_rounds=N_MISSING,
+        validation_size=VALIDATION_SIZE,
+        random_state=0,
+    )
+    sampler.fit_resample(TEXTS, LABELS)
+    assert sampler.generators_[0].sizes_ == [1] * N_MISSING
+
+
+def test_no_private_attribute_left():
+    """Test that `fit_resample` leaves no working data on the sampler."""
+    sampler = TextOverSampler(PromptGenerator(LLM()), WordCounts(), filters=[], random_state=0)
+    sampler.fit_resample(TEXTS, LABELS)
+    assert not [name for name in vars(sampler) if name.startswith('_')]
+
+
+def test_classes_grouped_in_the_output():
+    """Test that the new texts come class by class."""
+    sampler = TextOverSampler(PromptGenerator(LLM(n_returned=1)), WordCounts(), filters=[], random_state=0)
+    _, labels = sampler.fit_resample(TEXTS + NEUTRAL, LABELS + [2] * len(NEUTRAL))
+    assert list(labels[len(TEXTS + NEUTRAL) :]) == [0] * N_MISSING + [2] * (len(POSITIVE) - len(NEUTRAL))
 
 
 def test_generators_without_refine_get_no_feedback():
@@ -380,7 +446,7 @@ def test_optimization_stops_after_its_steps():
     with pytest.warns(UserWarning, match=f'{N_ROUNDS} rounds were run'):
         sampler.fit_resample(TEXTS, LABELS)
     fitted = sampler.generators_[0]
-    assert fitted.prompt_optimizer.n_steps == N_ITERATIONS
+    assert fitted.prompt_optimizer_.n_steps == N_ITERATIONS
     assert len(fitted.history_) == N_ROUNDS
     assert len(sampler.feedback_[0]) == N_ROUNDS
 

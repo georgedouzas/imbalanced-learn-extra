@@ -28,6 +28,7 @@ ClusterClass: TypeAlias = tuple[int, int]
 IntraDistribution: TypeAlias = dict[ClusterClass, float]
 InterDistribution: TypeAlias = dict[tuple[ClusterClass, ClusterClass], float]
 Density: TypeAlias = dict[ClusterClass, float]
+SamplingStrategy: TypeAlias = dict[int, int] | str | float | Callable[..., dict[int, int]]
 EstimatorT = TypeVar('EstimatorT', bound=BaseEstimator)
 
 LLM: TypeAlias = Callable[[str, int], list[str]]

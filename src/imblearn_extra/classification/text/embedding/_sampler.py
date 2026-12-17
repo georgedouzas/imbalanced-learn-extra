@@ -9,17 +9,16 @@ import numpy as np
 import numpy.typing as npt
 from imblearn.over_sampling import SMOTE
 from imblearn.over_sampling.base import BaseOverSampler
-from imblearn.utils import check_target_type
 from sklearn.base import BaseEstimator, clone
-from sklearn.utils import Tags, check_consistent_length, check_random_state
+from sklearn.utils import check_random_state
 from sklearn.utils._param_validation import HasMethods
 
 from ...._types import Array, Embedder, FloatArray, ObjectArray, RandomStateLike, TargetLike
 from ....utils import seed_unseeded
-from .._texts import check_texts, embed
+from .._base import BaseTextOverSampler, check_texts, embed
 
 
-class EmbeddingOverSampler(BaseOverSampler):
+class EmbeddingOverSampler(BaseTextOverSampler):
     """Oversample texts in the embedding space of a frozen encoder, and return embeddings.
 
     The sampler embeds the texts with `embedder` and resamples the embeddings with a numeric `oversampler`, so that
@@ -86,25 +85,6 @@ class EmbeddingOverSampler(BaseOverSampler):
         self.embedder = embedder
         self.oversampler = oversampler
         self.random_state = random_state
-
-    def __sklearn_tags__(self: Self) -> Tags:
-        """Declare that the sampler takes a one-dimensional sequence of texts instead of a feature matrix."""
-        tags = super().__sklearn_tags__()
-        tags.input_tags.two_d_array = False
-        tags.input_tags.string = True
-        tags.input_tags.sparse = False
-        return tags
-
-    def _check_X_y(  # noqa: N802
-        self: Self,
-        X: npt.ArrayLike,
-        y: TargetLike,
-    ) -> tuple[ObjectArray, Array, bool]:
-        """Validate the texts and the labels."""
-        y, binarize_y = check_target_type(y, indicate_one_vs_all=True)
-        texts = check_texts(X)
-        check_consistent_length(texts, y)
-        return texts, np.asarray(y), binarize_y
 
     def fit_resample(self: Self, X: npt.ArrayLike, y: TargetLike) -> tuple[FloatArray, Array]:
         """Embed the texts and resample the embeddings.

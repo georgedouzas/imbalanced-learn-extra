@@ -2,9 +2,10 @@
 
 import pytest
 from sklearn.exceptions import NotFittedError
+from sklearn.utils._param_validation import InvalidParameterError
 from sklearn.utils.estimator_checks import parametrize_with_checks
 
-from imblearn_extra import CallBudgetExhaustedError, MissingMethodError
+from imblearn_extra import CallBudgetExhaustedError, InvalidTemplateError
 from imblearn_extra.classification.text.generation import DEFAULT_TEMPLATE, PromptGenerator
 
 POSITIVE = ['good movie', 'great film', 'nice plot']
@@ -13,6 +14,12 @@ POSITIVE_LABELS = [1] * len(POSITIVE)
 NEGATIVE_LABELS = [0] * len(NEGATIVE)
 TEMPLATE = 'Class {label}, {n_samples} texts like:\n{examples}'
 OPTIMIZED_TEMPLATES = ['First {label}, {n_samples}:\n{examples}', 'Second {label}, {n_samples}:\n{examples}']
+INVALID_TEMPLATES = [
+    'Write texts of {label}, like {examples}',
+    'Write {n_samples} texts of {label}, like {examples} by {author}',
+    'Write {n_samples texts',
+]
+N_SAMPLES, BATCH_SIZE = 5, 2
 
 
 class LLM:
@@ -115,9 +122,35 @@ def test_refine_before_fit():
         PromptGenerator(LLM()).refine({'recall': 0.5})
 
 
+@pytest.mark.parametrize('template', INVALID_TEMPLATES)
+def test_invalid_template(template):
+    """Test that a template without exactly the three fields fails at fit, before any LLM call."""
+    llm = LLM()
+    with pytest.raises(InvalidTemplateError, match='exactly the fields'):
+        PromptGenerator(llm, template=template).fit(NEGATIVE, NEGATIVE_LABELS)
+    assert not llm.prompts
+
+
+@pytest.mark.parametrize('template', INVALID_TEMPLATES)
+def test_invalid_optimized_template_discarded(template):
+    """Test that a template of the optimizer without exactly the three fields is recorded and not used."""
+    generator = PromptGenerator(LLM(), prompt_optimizer=SequenceOptimizer([template]), n_iterations=1)
+    generator.fit(NEGATIVE, NEGATIVE_LABELS).refine({'recall': 0.5}).refine({'recall': 0.5})
+    assert [entry['prompt'] for entry in generator.history_] == [DEFAULT_TEMPLATE, template, DEFAULT_TEMPLATE]
+    assert generator.history_[1]['score'] is None
+
+
+def test_round_size():
+    """Test that a round has one batch while optimization steps remain, and every missing text afterwards."""
+    generator = PromptGenerator(LLM(), batch_size=BATCH_SIZE, prompt_optimizer=SequenceOptimizer(), n_iterations=1)
+    generator.fit(NEGATIVE, NEGATIVE_LABELS)
+    assert generator.round_size(N_SAMPLES) == BATCH_SIZE
+    assert generator.refine({'recall': 0.5}).round_size(N_SAMPLES) == N_SAMPLES
+
+
 def test_optimizer_without_step():
     """Test that an optimizer without `step` raises an error naming the method."""
-    with pytest.raises(MissingMethodError, match='`step`'):
+    with pytest.raises(InvalidParameterError, match='step'):
         PromptGenerator(LLM(), prompt_optimizer=object()).fit(NEGATIVE, NEGATIVE_LABELS)
 
 

@@ -1,51 +1,184 @@
-"""Keep the best prompt of an LLM generator of a class and step its prompt optimizer from it."""
+"""Call a caller-supplied LLM within a budget, check its prompt templates, and keep the best of its prompts."""
 
 # Author: Georgios Douzas <gdouzas@icloud.com>
 # License: MIT
 
 from collections.abc import Mapping
-from typing import Any, Self
+from string import Formatter
+from typing import Any, ClassVar, Self
 
-from ...._types import PromptOptimizer
-from ....errors import MissingMethodError
+from joblib import Memory
+from sklearn.base import clone
+
+from ...._types import LLM, PromptOptimizer
+from ....errors import CallBudgetExhaustedError, InvalidOutputError, InvalidTemplateError
 
 
-def _check_optimizer(optimizer: object) -> None:
-    """Raise when the prompt optimizer has no `step` method."""
-    if not callable(getattr(optimizer, 'step', None)):
-        error_msg = (
-            f'The prompt optimizer {optimizer!r} has no `step` method, which takes a prompt and the feedback and '
-            'returns a new prompt.'
-        )
-        raise MissingMethodError(error_msg)
+def _call(llm: LLM, prompt: str, n_samples: int, request: int) -> list[str]:
+    """Call the LLM and check its responses. The request number is part of the cache key only."""
+    return check_strings(llm, llm(prompt, n_samples))
+
+
+def check_strings(producer: object, values: object) -> list[str]:
+    """Return the values a caller-supplied object produced, or raise when they are not a list of strings.
+
+    Args:
+        producer:
+            The object that produced the values, named in the error.
+
+        values:
+            The values to check.
+
+    Returns:
+        The values.
+
+    Raises:
+        InvalidOutputError: If the values are not a list of strings.
+
+    Examples:
+        >>> from imblearn_extra.classification.text.llm import check_strings
+        >>> check_strings('llm', ['good movie', 'bad film'])
+        ['good movie', 'bad film']
+    """
+    if isinstance(values, list) and all(isinstance(value, str) for value in values):
+        return values
+    error_msg = f'{producer!r} must return a list of strings. Got an object of type {type(values).__name__} instead.'
+    raise InvalidOutputError(error_msg)
+
+
+def ask_llm(
+    llm: LLM,
+    prompt: str,
+    n_samples: int,
+    request: int,
+    memory: Memory,
+    n_calls: int,
+    max_calls: int | None,
+) -> tuple[list[str], int]:
+    """Return the responses to a prompt, from the cache when it holds them, and the number of LLM calls so far.
+
+    The cache key is the prompt, the number of samples, and the request number, so a run that makes the same requests
+    in the same order reads back the same responses without calling the LLM. A cached response costs no call.
+
+    Args:
+        llm:
+            A callable taking a prompt and a number of samples and returning a list of strings.
+
+        prompt:
+            The prompt.
+
+        n_samples:
+            The number of samples asked for.
+
+        request:
+            The number of the request within the run.
+
+        memory:
+            The joblib memory that caches the responses.
+
+        n_calls:
+            The number of LLM calls made so far.
+
+        max_calls:
+            The largest number of LLM calls. If `None`, there is no limit.
+
+    Returns:
+        The responses and the number of LLM calls made so far, including this one.
+
+    Raises:
+        CallBudgetExhaustedError: If the response is not cached and the budget is spent.
+
+    Examples:
+        >>> from joblib import Memory
+        >>> from imblearn_extra.classification.text.llm import ask_llm
+        >>> def llm(prompt, n_samples):
+        ...     return ['a dull plot', 'a weak cast'][:n_samples]
+        >>> ask_llm(llm, 'Write two reviews of a bad movie.', 2, 0, Memory(location=None, verbose=0), 0, None)
+        (['a dull plot', 'a weak cast'], 1)
+    """
+    call = memory.cache(_call, ignore=['llm'])
+    if call.check_call_in_cache(llm, prompt, n_samples, request):
+        return call(llm, prompt, n_samples, request), n_calls
+    if max_calls is not None and n_calls >= max_calls:
+        error_msg = f'The budget of {max_calls} LLM calls is spent. Increase `max_calls` to generate more.'
+        raise CallBudgetExhaustedError(error_msg)
+    return call(llm, prompt, n_samples, request), n_calls + 1
+
+
+def template_fields(template: str) -> list[str]:
+    """Return the named fields of a prompt template, in order of first appearance.
+
+    Args:
+        template:
+            The prompt template.
+
+    Returns:
+        The names of its fields, or an empty list when the template does not parse.
+
+    Examples:
+        >>> from imblearn_extra.classification.text.llm import template_fields
+        >>> template_fields('Write {n_samples} texts of {label}, like {examples} and {label}.')
+        ['n_samples', 'label', 'examples']
+    """
+    try:
+        fields = [field for _, field, _, _ in Formatter().parse(template) if field]
+    except ValueError:
+        return []
+    return list(dict.fromkeys(fields))
+
+
+def check_template(template: str, fields: Mapping[str, object]) -> None:
+    """Raise when the fields of a prompt template are not exactly the given ones.
+
+    Args:
+        template:
+            The prompt template.
+
+        fields:
+            The fields the template must have, each with an example of its value.
+
+    Raises:
+        InvalidTemplateError: If the template lacks a field, has another, or cannot be formatted.
+
+    Examples:
+        >>> from imblearn_extra.classification.text.llm import check_template
+        >>> check_template('Rows of a churn dataset: {examples}', {'examples': 'a row'})
+    """
+    try:
+        template.format(**fields)
+        valid = set(template_fields(template)) == set(fields)
+    except (AttributeError, IndexError, KeyError, ValueError):
+        valid = False
+    if not valid:
+        names = ', '.join(f'`{{{field}}}`' for field in fields)
+        error_msg = f'The template must have exactly the fields {names}. Got {template!r} instead.'
+        raise InvalidTemplateError(error_msg)
 
 
 class PromptOptimizationMixin:
     """Keep the best-scoring prompt template of an LLM generator and step its prompt optimizer from it.
 
-    A subclass has the parameters `prompt_optimizer` and
-    `n_iterations`, keeps one record per scored prompt in `history_`, and implements `_check_template`, which tells
-    whether a template has the fields of its data type. After each round with feedback, the record of the prompt that
-    wrote the round is scored by the recall of the class on held-out real data, the best-scoring prompt so far becomes
-    `prompt_`, and, while steps remain, the optimizer rewrites it into the template of the next round. A rewritten
-    template that fails the check is recorded with a score of `None` and discarded.
+    A subclass has the parameters `prompt_optimizer` and `n_iterations`, keeps one record per scored prompt in
+    `history_`, and declares the fields of its template with an example of each. After each round with feedback, the
+    record of the prompt that wrote the round is scored by the recall of the class on held-out real data, the
+    best-scoring prompt so far becomes `prompt_`, and, while steps remain, a clone of the optimizer rewrites it into the
+    template of the next round. A rewritten template without exactly the declared fields is recorded with a score of
+    `None` and discarded.
     """
 
+    _template_fields: ClassVar[Mapping[str, object]]
     prompt_optimizer: PromptOptimizer | None
+    prompt_optimizer_: PromptOptimizer | None
     n_iterations: int
     prompt_: str
     history_: list[dict[str, Any]]
     _template: str
     _n_steps: int
 
-    def _check_template(self: Self, template: str) -> bool:
-        """Return whether a template has the fields of the data type."""
-        raise NotImplementedError
-
     def _start_prompts(self: Self, template: str) -> None:
-        """Check the optimizer, and start from the template with an empty history."""
-        if self.prompt_optimizer is not None:
-            _check_optimizer(self.prompt_optimizer)
+        """Check the template, clone the optimizer, and start from the template with an empty history."""
+        check_template(template, self._template_fields)
+        self.prompt_optimizer_ = None if self.prompt_optimizer is None else clone(self.prompt_optimizer, safe=False)
         self.prompt_ = template
         self._template = template
         self.history_ = []
@@ -53,7 +186,7 @@ class PromptOptimizationMixin:
 
     def _steps_remain(self: Self) -> bool:
         """Return whether the optimizer has steps left."""
-        return self.prompt_optimizer is not None and self._n_steps < self.n_iterations
+        return self.prompt_optimizer_ is not None and self._n_steps < self.n_iterations
 
     def _score_round(self: Self, record: dict[str, Any], feedback: Mapping[str, Any]) -> None:
         """Score the record of the prompt that wrote the round, keep the best prompt, and step the optimizer."""
@@ -61,11 +194,13 @@ class PromptOptimizationMixin:
         scored = [entry for entry in self.history_ if entry['score'] is not None]
         self.prompt_ = max(scored, key=lambda entry: entry['score'])['prompt']
         self._template = self.prompt_
-        if self.prompt_optimizer is None or not self._steps_remain():
+        if self.prompt_optimizer_ is None or not self._steps_remain():
             return
         self._n_steps += 1
-        candidate = self.prompt_optimizer.step(self.prompt_, feedback)
-        if isinstance(candidate, str) and self._check_template(candidate):
-            self._template = candidate
-        else:
+        candidate = self.prompt_optimizer_.step(self.prompt_, feedback)
+        try:
+            check_template(candidate, self._template_fields)
+        except InvalidTemplateError:
             self.history_.append({'prompt': candidate, 'score': None})
+        else:
+            self._template = candidate

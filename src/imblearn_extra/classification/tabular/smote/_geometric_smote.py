@@ -24,19 +24,15 @@ from sklearn.utils.sparsefuncs import mean_variance_axis
 from sklearn.utils.validation import validate_data
 
 from ...._types import Array, FeatureArray, FeatureLike, FloatArray, IntArray, RandomStateLike, TargetLike
+from ....utils import stack_samples, to_dense
 
 SELECTION_STRATEGIES = ('combined', 'majority', 'minority')
-
-
-def _dense(X: FeatureArray) -> Array:
-    """Return the data as a dense array."""
-    return X if isinstance(X, np.ndarray) else X.toarray()
 
 
 def _feature_range(X: FeatureArray, n_features: int) -> tuple[FloatArray, FloatArray]:
     """Return the minimum and the maximum of the first features of the data."""
     X_first = X[:, :n_features]
-    return np.ravel(_dense(X_first.min(axis=0))), np.ravel(_dense(X_first.max(axis=0)))
+    return np.ravel(to_dense(X_first.min(axis=0))), np.ravel(to_dense(X_first.max(axis=0)))
 
 
 def _restrict_to_data(
@@ -351,7 +347,7 @@ class GeometricSMOTE(BaseOverSampler):
                 if self.categorical_encoder is None
                 else clone(self.categorical_encoder)
             )
-            self.categorical_encoder_.fit(_dense(X[:, self.categorical_features_]))
+            self.categorical_encoder_.fit(to_dense(X[:, self.categorical_features_]))
 
         return self
 
@@ -462,6 +458,43 @@ class GeometricSMOTE(BaseOverSampler):
                 cols = np.mod(samples_indices, points_neg.shape[1])
         return rows, cols, points_pos, points_neg
 
+    def _select_surface(
+        self: Self,
+        center: Array,
+        positives: tuple[FeatureArray, IntArray, IntArray],
+        negatives: tuple[FeatureArray, IntArray, IntArray],
+        row: int,
+        col: int,
+    ) -> tuple[Array, int, Array]:
+        """Return the surface point closest to the center, its index, and the neighbors of the center."""
+        candidates = {
+            'minority': [(positives, col)],
+            'majority': [(negatives, col)],
+            'combined': [(positives, col), (negatives, 0)],
+        }[self.selection_strategy_]
+        points = [to_dense(X[[neighbors[row, column]]])[0] for (X, _, neighbors), column in candidates]
+        nearest = int(np.argmin([norm(center - point) for point in points]))
+        (_, indices, neighbors), column = candidates[nearest]
+        all_neighbors = np.vstack([to_dense(X[neighbors[row]]) for (X, _, neighbors), _ in candidates])
+        return points[nearest], indices[neighbors[row, column]], all_neighbors
+
+    def _generate_sample(
+        self: Self,
+        center: Array,
+        surface_point: Array,
+        low: FloatArray,
+        high: FloatArray,
+    ) -> Array:
+        """Return a sample of the geometric region, within the range of the data when restricted."""
+        sample = make_geometric_sample(
+            center,
+            surface_point,
+            self.truncation_factor,
+            self.deformation_factor,
+            self.random_state_,
+        )
+        return _restrict_to_data(sample, center, surface_point, low, high) if self.restrict_to_data else sample
+
     def _make_geometric_samples(
         self: Self,
         X_init: FeatureArray,
@@ -506,48 +539,13 @@ class GeometricSMOTE(BaseOverSampler):
         parents = np.zeros((n_samples, 2), dtype=np.intp)
         parent_distances = np.zeros((n_samples, 2))
         all_neighbors = []
+        positives, negatives = (X_pos, pos_indices, points_pos), (X_neg, neg_indices, points_neg)
         for ind, (row, col) in enumerate(zip(rows, cols, strict=False)):
-            # Define center point
-            center = _dense(X_pos[[row]])[0]
-
-            # Minority strategy
-            if self.selection_strategy_ == 'minority':
-                surface_point = _dense(X_pos[[points_pos[row, col]]])[0]
-                surface_index = pos_indices[points_pos[row, col]]
-                neighbors = _dense(X_pos[points_pos[row]])
-
-            # Majority strategy
-            elif self.selection_strategy_ == 'majority':
-                surface_point = _dense(X_neg[[points_neg[row, col]]])[0]
-                surface_index = neg_indices[points_neg[row, col]]
-                neighbors = _dense(X_neg[points_neg[row]])
-
-            # Combined strategy
-            else:
-                surface_point_pos = _dense(X_pos[[points_pos[row, col]]])[0]
-                surface_point_neg = _dense(X_neg[[points_neg[row, 0]]])[0]
-                radius_pos = norm(center - surface_point_pos)
-                radius_neg = norm(center - surface_point_neg)
-                surface_point, surface_index = (
-                    (surface_point_neg, neg_indices[points_neg[row, 0]])
-                    if radius_pos > radius_neg
-                    else (surface_point_pos, pos_indices[points_pos[row, col]])
-                )
-                neighbors = np.vstack([_dense(X_pos[points_pos[row]]), _dense(X_neg[points_neg[row]])])
-
+            center = to_dense(X_pos[[row]])[0]
+            surface_point, surface_index, neighbors = self._select_surface(center, positives, negatives, row, col)
             if self.categorical_features_.size:
                 all_neighbors.append(neighbors)
-
-            # Append new sample - no categorical features
-            X_new[ind] = make_geometric_sample(
-                center,
-                surface_point,
-                self.truncation_factor,
-                self.deformation_factor,
-                self.random_state_,
-            )
-            if self.restrict_to_data:
-                X_new[ind] = _restrict_to_data(X_new[ind], center, surface_point, low, high)
+            X_new[ind] = self._generate_sample(center, surface_point, low, high)
             parents[ind] = pos_indices[row], surface_index
             parent_distances[ind] = norm(X_new[ind] - center), norm(X_new[ind] - surface_point)
 
@@ -591,7 +589,7 @@ class GeometricSMOTE(BaseOverSampler):
         # Encode continuous and categorical features
         X_continuous = check_array(X[:, self.continuous_features_], dtype=np.float64, accept_sparse=['csr', 'csc'])
         X_ohe_categorical = sparse.csr_matrix(
-            self.categorical_encoder_.transform(_dense(X[:, self.categorical_features_])),
+            self.categorical_encoder_.transform(to_dense(X[:, self.categorical_features_])),
         )
 
         # Scale the one-hot entries so a category mismatch contributes the class median of the standard deviations
@@ -638,15 +636,13 @@ class GeometricSMOTE(BaseOverSampler):
         self.median_std_: dict[str | int, float] = {}
         X = self._encode_categorical(X, y)
 
-        # Copy data
-        X_resampled, y_resampled = X.copy(), y.copy()
+        # Resample
+        X_new, y_new = [], []
         all_parents: list[IntArray] = [np.empty((0, 2), dtype=np.intp)]
         all_parent_distances: list[FloatArray] = [np.empty((0, 2))]
-
-        # Resample
         for class_label, n_samples in self.sampling_strategy_.items():
             # Apply G-SMOTE mechanism
-            X_new, y_new, all_neighbors, parents, parent_distances = self._make_geometric_samples(
+            X_class, y_class, all_neighbors, parents, parent_distances = self._make_geometric_samples(
                 X_init,
                 self._encode_categorical(X_init, y, class_label),
                 y,
@@ -655,23 +651,12 @@ class GeometricSMOTE(BaseOverSampler):
             )
 
             # Apply SMOTE-NC mechanism
-            X_new, y_new = self._populate_categorical_features(
-                X_new,
-                y_new,
-                all_neighbors,
-            )
+            X_class, y_class = self._populate_categorical_features(X_class, y_class, all_neighbors)
+            X_new.append(X_class)
+            y_new.append(y_class)
             all_parents.append(parents)
             all_parent_distances.append(parent_distances)
-
-            # Append new data
-            X_resampled, y_resampled = (
-                (
-                    sparse.vstack((X_resampled, X_new), format='csr')
-                    if sparse.issparse(X_resampled)
-                    else np.vstack((X_resampled, X_new))
-                ),
-                np.hstack((y_resampled, y_new)),
-            )
+        X_resampled, y_resampled = stack_samples(X, X_new), np.hstack([y, *y_new])
 
         # Record the parents of the synthetic samples
         self.parents_ = np.vstack(all_parents)

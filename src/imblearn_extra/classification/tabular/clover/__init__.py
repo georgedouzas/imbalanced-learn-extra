@@ -25,12 +25,9 @@ from ._cluster import (
     generate_in_cluster,
     modify_nn,
 )
-from ._density import DensityDistributor
-from ._distribution import BaseDistributor
-from ._gsomo import GeometricSOMO
-from ._kmeans_smote import KMeansSMOTE
+from ._distribution import BaseDistributor, DensityDistributor
+from ._smote import SOMO, GeometricSOMO, KMeansSMOTE
 from ._som import SOM, generate_labels_mapping
-from ._somo import SOMO
 
 __all__: list[str] = [
     'SOM',

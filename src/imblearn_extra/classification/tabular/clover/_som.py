@@ -17,7 +17,8 @@ from sklearn.utils import check_random_state
 from sklearn.utils._param_validation import Interval, StrOptions
 from sklearn.utils.validation import validate_data
 
-from ...._types import Array, FeatureLike, RandomStateLike, TargetLike
+from ...._types import Array, FeatureLike, FloatArray, RandomStateLike, TargetLike
+from ....utils import SEED_BOUND
 
 
 def generate_labels_mapping(labels_coords: list[tuple[int, int]]) -> dict[tuple[int, int], int]:
@@ -141,6 +142,38 @@ class SOM(ClusterMixin, BaseEstimator):
         self.init = init
         self.n_iterations = n_iterations
 
+    def _grid_size(self: Self, n_samples: int) -> tuple[int, int]:
+        """Return the rows and columns of the map, with about five neurons per root of the number of samples."""
+        n_neurons = 5 * np.sqrt(n_samples)
+        if self.n_rows is not None and self.n_columns is not None:
+            return self.n_rows, self.n_columns
+        if self.n_rows is not None:
+            return self.n_rows, int(np.ceil(n_neurons / self.n_rows))
+        if self.n_columns is not None:
+            return int(np.ceil(n_neurons / self.n_columns)), self.n_columns
+        side = int(np.ceil(np.sqrt(n_neurons)))
+        return side, side
+
+    def _train(self: Self, X_scaled: FloatArray, fit_params: dict[str, object]) -> MiniSom:
+        """Return the map trained on the scaled data."""
+        algorithm = MiniSom(
+            x=self.n_rows_,
+            y=self.n_columns_,
+            input_len=X_scaled.shape[1],
+            sigma=self.sigma,
+            learning_rate=self.learning_rate,
+            decay_function=self.decay_function,
+            neighborhood_function=self.neighborhood_function,
+            topology=self.topology,
+            activation_distance=self.activation_distance,
+            random_seed=self.random_state_,
+            sigma_decay_function=self.sigma_decay_function,
+        )
+        if self.init == 'pca':
+            algorithm.pca_weights_init(X_scaled)
+        algorithm.train(data=X_scaled, **{'num_iteration': self.n_iterations, **fit_params})
+        return algorithm
+
     def _generate_neighbors(
         self: Self,
         labels_coords_unique: list[tuple[int, int]],
@@ -197,7 +230,7 @@ class SOM(ClusterMixin, BaseEstimator):
             TypeError: If `X` is sparse, since MiniSom needs dense data.
         """
         # Check random state
-        self.random_state_ = check_random_state(self.random_state).randint(low=np.iinfo(np.int32).max)
+        self.random_state_ = check_random_state(self.random_state).randint(SEED_BOUND)
 
         # Check and normalize input data
         if sparse.issparse(X):
@@ -205,57 +238,14 @@ class SOM(ClusterMixin, BaseEstimator):
             raise TypeError(msg)
         X_scaled = minmax_scale(validate_data(self, X, dtype=np.float32))
 
-        # Initialize size
-        n_neurons = 5 * np.sqrt(X_scaled.shape[0])
-        if self.n_rows is None and self.n_columns is None:
-            self.n_rows_ = self.n_columns_ = int(np.ceil(np.sqrt(n_neurons)))
-        elif self.n_rows is None and self.n_columns is not None:
-            self.n_columns_ = self.n_columns
-            self.n_rows_ = int(np.ceil(n_neurons / self.n_columns_))
-        elif self.n_columns is None and self.n_rows is not None:
-            self.n_rows_ = self.n_rows
-            self.n_columns_ = int(np.ceil(n_neurons / self.n_rows_))
-        elif self.n_columns is not None and self.n_rows is not None:
-            self.n_rows_ = self.n_rows
-            self.n_columns_ = self.n_columns
+        self.n_rows_, self.n_columns_ = self._grid_size(X_scaled.shape[0])
+        self.algorithm_ = self._train(X_scaled, fit_params)
 
-        # Create MiniSom object
-        self.algorithm_ = MiniSom(
-            x=self.n_rows_,
-            y=self.n_columns_,
-            input_len=X_scaled.shape[1],
-            sigma=self.sigma,
-            learning_rate=self.learning_rate,
-            decay_function=self.decay_function,
-            neighborhood_function=self.neighborhood_function,
-            topology=self.topology,
-            activation_distance=self.activation_distance,
-            random_seed=self.random_state_,
-            sigma_decay_function=self.sigma_decay_function,
-        )
-        if self.init == 'pca':
-            self.algorithm_.pca_weights_init(X_scaled)
-
-        # Fit MiniSom
-        self.algorithm_.train(data=X_scaled, **{'num_iteration': self.n_iterations, **fit_params})
-
-        # Grid labels
+        # Label each sample by its winning unit
         labels_coords = [(int(i), int(j)) for i, j in [self.algorithm_.winner(x_scaled) for x_scaled in X_scaled]]
-
-        # Generate labels mapping
         self.labels_mapping_ = generate_labels_mapping(labels_coords)
-
-        # Generate cluster labels
-        self.labels_ = np.array(
-            [self.labels_mapping_[grid_label] for grid_label in labels_coords],
-        )
-
-        # Generate labels neighbors
-        self.neighbors_ = self._generate_neighbors(
-            sorted(set(labels_coords)),
-            self.labels_mapping_,
-        )
-
+        self.labels_ = np.array([self.labels_mapping_[grid_label] for grid_label in labels_coords])
+        self.neighbors_ = self._generate_neighbors(sorted(set(labels_coords)), self.labels_mapping_)
         return self
 
     def fit_predict(

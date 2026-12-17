@@ -5,7 +5,7 @@ from joblib import Memory
 from sklearn.base import clone
 
 from imblearn_extra.classification.text.embedding import InterpolationPromptDecoder
-from imblearn_extra.errors import CallBudgetExhaustedError
+from imblearn_extra.errors import CallBudgetExhaustedError, InvalidTemplateError
 
 PARENTS = ['a good movie', 'a dull movie']
 WEIGHTS = [0.7, 0.3]
@@ -49,9 +49,11 @@ def test_custom_template():
 
 
 def test_invalid_template():
-    """Test that a template without the single field `{parents}` is rejected."""
-    with pytest.raises(ValueError, match='single field'):
-        InterpolationPromptDecoder(LLM(), template='{examples}').decode(PARENTS, WEIGHTS)
+    """Test that a template without the single field `{parents}` is rejected before any LLM call."""
+    llm = LLM()
+    with pytest.raises(InvalidTemplateError, match=r'exactly the fields `\{parents\}`'):
+        InterpolationPromptDecoder(llm, template='{examples}').decode(PARENTS, WEIGHTS)
+    assert not llm.prompts
 
 
 def test_call_budget():

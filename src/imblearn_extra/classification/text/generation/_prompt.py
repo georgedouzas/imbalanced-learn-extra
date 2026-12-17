@@ -16,14 +16,14 @@ from sklearn.utils._param_validation import HasMethods, Interval
 from sklearn.utils.validation import check_is_fitted, check_memory
 
 from ...._types import LLM, PromptOptimizer, RandomStateLike, TargetLike
-from .._texts import check_texts
+from .._base import check_texts
 from ..llm import PromptOptimizationMixin, ask_llm
-from ._optimization import check_template
 
 DEFAULT_TEMPLATE = (
     'Write {n_samples} new texts of the class "{label}". Each text must read like the examples below without copying '
     'any of them, and the texts must differ from each other.\n\nExamples:\n{examples}'
 )
+TEMPLATE_FIELDS = {'label': 'class', 'examples': '- example', 'n_samples': 1}
 
 
 class PromptGenerator(PromptOptimizationMixin, BaseEstimator):
@@ -45,9 +45,9 @@ class PromptGenerator(PromptOptimizationMixin, BaseEstimator):
             A callable taking a prompt and a number of samples and returning a list of strings.
 
         template:
-            The prompt template, with the fields `{label}`, `{examples}`, and `{n_samples}`. The label is the class of
-            the fitted texts, or their classes separated by commas. If `None`, a default template asking for varied
-            texts of the class.
+            The prompt template, with exactly the fields `{label}`, `{examples}`, and `{n_samples}`. The label is the
+            class of the fitted texts, or their classes separated by commas. A template with other fields raises
+            `InvalidTemplateError`. If `None`, a default template asking for varied texts of the class.
 
         n_seed_examples:
             The number of real texts shown in each prompt.
@@ -93,6 +93,9 @@ class PromptGenerator(PromptOptimizationMixin, BaseEstimator):
         n_calls_ (int):
             The number of LLM calls made so far. Responses read from the cache cost no call.
 
+        prompt_optimizer_ (object):
+            The clone of the `prompt_optimizer` that rewrites the prompt, or `None` without one.
+
         prompt_ (str):
             The best-scoring prompt template so far, the template itself before any feedback.
 
@@ -109,14 +112,15 @@ class PromptGenerator(PromptOptimizationMixin, BaseEstimator):
         ['a new text 0', 'a new text 1']
     """
 
-    _parameter_constraints: ClassVar[dict[str, list[object] | str]] = {
+    _template_fields: ClassVar[Mapping[str, object]] = TEMPLATE_FIELDS
+    _parameter_constraints: ClassVar[dict[str, list[object]]] = {
         'llm': [callable],
         'template': [str, None],
         'n_seed_examples': [Interval(Integral, 1, None, closed='left')],
         'batch_size': [Interval(Integral, 1, None, closed='left')],
         'max_calls': [Interval(Integral, 1, None, closed='left'), None],
         'memory': [None, str, HasMethods(['cache'])],
-        'prompt_optimizer': 'no_validation',
+        'prompt_optimizer': [HasMethods(['step']), None],
         'n_iterations': [Interval(Integral, 0, None, closed='left')],
         'random_state': ['random_state'],
     }
@@ -201,12 +205,17 @@ class PromptGenerator(PromptOptimizationMixin, BaseEstimator):
         self._start_prompts(DEFAULT_TEMPLATE if self.template is None else self.template)
         return self
 
-    def _check_template(self: Self, template: str) -> bool:
-        """Return whether a template has the fields `{label}`, `{examples}`, and `{n_samples}`, and no other."""
-        return check_template(template)
+    def round_size(self: Self, n_samples: int) -> int:
+        """Return how many texts to write in a round with feedback, one batch while optimization steps remain.
 
-    def _round_size(self: Self, n_samples: int) -> int:
-        """Return how many texts to write in a round with feedback, one batch while optimization steps remain."""
+        Args:
+            n_samples:
+                The number of texts still missing.
+
+        Returns:
+            The number of texts to write.
+        """
+        check_is_fitted(self, 'texts_')
         if self._steps_remain():
             return min(n_samples, self.batch_size)
         return n_samples

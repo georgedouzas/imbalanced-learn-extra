@@ -3,47 +3,66 @@
 # Author: Georgios Douzas <gdouzas@icloud.com>
 # License: MIT
 
-import warnings
+import copy
 from collections.abc import Callable
 from numbers import Integral, Real
-from typing import ClassVar, Self
+from typing import Any, ClassVar, Self
 
 import numpy as np
 from imblearn.over_sampling import SMOTE
 from imblearn.over_sampling.base import BaseOverSampler
-from scipy import sparse
 from sklearn.base import BaseEstimator, clone
 from sklearn.ensemble import HistGradientBoostingClassifier
 from sklearn.utils import Tags, _safe_indexing, check_random_state
 from sklearn.utils._param_validation import HasMethods, Interval
 
-from ...._types import Array, BoolArray, FeatureArray, FloatArray, RandomStateLike
-from ....errors import NonAppendingSamplerError
-from ._dynamics import checkpoint_probabilities, confidence_and_uncertainty, fit_checkpoints
+from ...._types import Array, BoolArray, FeatureArray, FloatArray, IntArray, RandomStateLike
+from ....errors import NonAppendingSamplerError, UnsupportedEstimatorError
+from ....utils import SEED_BOUND, stack_samples, to_dense
+from ..._base import BaseIterativeOverSampler
 
-SEED_BOUND = np.iinfo(np.int32).max
-
-
-def _dense(X: FeatureArray) -> Array:
-    """Return the data as a dense array."""
-    return X if isinstance(X, np.ndarray) else X.toarray()
+N_EPOCHS = 10
 
 
 def _same_samples(X: FeatureArray, X_other: FeatureArray) -> bool:
     """Return whether two arrays of samples are equal."""
     if isinstance(X, np.ndarray) or isinstance(X_other, np.ndarray):
-        return np.array_equal(_dense(X), _dense(X_other))
+        return np.array_equal(to_dense(X), to_dense(X_other))
     return X.shape == X_other.shape and (X_other != X).nnz == 0
 
 
-def _stack(X: FeatureArray, parts: list[FeatureArray]) -> FeatureArray:
-    """Stack the samples and the parts, as a dense array or in the sparse format of the samples."""
-    if isinstance(X, np.ndarray):
-        return np.vstack([X, *parts])
-    return type(X)(sparse.vstack([X, *parts], format=X.format))
+def _fit_checkpoints(estimator: BaseEstimator, X: FeatureArray, y: Array) -> list[BaseEstimator]:
+    """Return the estimator fitted once when it has staged predictions, or a copy of it after each epoch."""
+    if hasattr(estimator, 'staged_predict_proba'):
+        return [clone(estimator).fit(X, y)]
+    if hasattr(estimator, 'partial_fit') and hasattr(estimator, 'predict_proba'):
+        fitted = clone(estimator)
+        checkpoints = []
+        for _ in range(N_EPOCHS):
+            fitted.partial_fit(X, y, classes=np.unique(y))
+            checkpoints.append(copy.deepcopy(fitted))
+        return checkpoints
+    error_msg = (
+        f'{estimator!r} needs `staged_predict_proba`, or `partial_fit` and `predict_proba`, so that its probabilities '
+        'can be read at checkpoints of its training.'
+    )
+    raise UnsupportedEstimatorError(error_msg)
 
 
-class CuratedOverSampler(BaseOverSampler):
+def _checkpoint_probabilities(checkpoints: list[BaseEstimator], X: FeatureArray) -> FloatArray:
+    """Return the class probabilities at every checkpoint, with shape checkpoints, samples, classes."""
+    if hasattr(checkpoints[0], 'staged_predict_proba'):
+        return np.stack(list(checkpoints[0].staged_predict_proba(X)))
+    return np.stack([checkpoint.predict_proba(X) for checkpoint in checkpoints])
+
+
+def _confidence_and_uncertainty(probabilities: FloatArray, class_indices: IntArray) -> tuple[FloatArray, FloatArray]:
+    """Return the means of `p` and `p * (1 - p)` across checkpoints, for the assigned class of each sample."""
+    assigned = probabilities[:, np.arange(class_indices.size), class_indices]
+    return assigned.mean(axis=0), (assigned * (1 - assigned)).mean(axis=0)
+
+
+class CuratedOverSampler(BaseIterativeOverSampler):
     """Curated oversampler, which keeps only the synthetic samples of an oversampler that the real data supports.
 
     Curated LLM (Seedat, Huynh, van Breugel, van der Schaar, ICML 2024) fits an estimator on the real data and reads its
@@ -123,6 +142,7 @@ class CuratedOverSampler(BaseOverSampler):
         [(0, 400), (1, 400)]
     """
 
+    _unmet_hint: ClassVar[str] = 'Increase `max_rounds`, or loosen the thresholds.'
     _parameter_constraints: ClassVar[dict[str, list[object]]] = {
         **BaseOverSampler._parameter_constraints,
         'oversampler': [HasMethods(['fit_resample']), None],
@@ -185,58 +205,45 @@ class CuratedOverSampler(BaseOverSampler):
 
     def _score(self: Self, X_candidates: FeatureArray, y_candidates: Array) -> tuple[FloatArray, FloatArray]:
         """Return the confidence and uncertainty of the candidates in their assigned classes."""
-        probabilities = checkpoint_probabilities(self.checkpoints_, _dense(X_candidates))
+        probabilities = _checkpoint_probabilities(self.checkpoints_, to_dense(X_candidates))
         classes = list(self.checkpoints_[0].classes_)
         class_indices = np.array([classes.index(label) for label in y_candidates], dtype=int)
-        return confidence_and_uncertainty(probabilities, class_indices)
+        return _confidence_and_uncertainty(probabilities, class_indices)
 
     def _fit_resample(self: Self, X: FeatureArray, y: Array) -> tuple[FeatureArray, Array]:
-        """Generate candidates with the oversampler and keep those the training dynamics support."""
+        """Fit the checkpoints on the original samples, and refill each class with curated samples."""
         random_state = check_random_state(self.random_state)
         estimator = HistGradientBoostingClassifier() if self.estimator is None else self.estimator
-        self.checkpoints_ = fit_checkpoints(estimator, _dense(X), y)
-        missing = {label: n for label, n in self.sampling_strategy_.items() if n > 0}
-        kept_X: list[FeatureArray] = []
-        kept_y: list[Array] = []
-        confidences: list[FloatArray] = []
-        uncertainties: list[FloatArray] = []
-        masks: list[BoolArray] = []
-        labels: list[Array] = []
-        candidates: list[FeatureArray] = []
+        self.checkpoints_ = _fit_checkpoints(estimator, to_dense(X), y)
         self.n_rounds_ = 0
-        while missing and self.n_rounds_ < self.max_rounds:
-            self.n_rounds_ += 1
-            X_candidates, y_candidates = self._candidates(X, y, missing, random_state)
-            confidence, uncertainty = self._score(X_candidates, y_candidates)
-            kept = (confidence >= self.confidence_threshold) & (uncertainty <= self.uncertainty_threshold)
-            for label in list(missing):
-                in_class = np.flatnonzero(kept & (y_candidates == label))[: missing[label]]
-                kept_X.append(_safe_indexing(X_candidates, in_class))
-                kept_y.append(y_candidates[in_class])
-                missing[label] -= in_class.size
-                surplus = np.flatnonzero(kept & (y_candidates == label))[in_class.size :]
-                kept[surplus] = False
-                if missing[label] == 0:
-                    del missing[label]
-            confidences.append(confidence)
-            uncertainties.append(uncertainty)
-            masks.append(kept)
-            labels.append(y_candidates)
-            candidates.append(X_candidates)
-        self.confidence_ = np.concatenate(confidences) if confidences else np.empty(0)
-        self.uncertainty_ = np.concatenate(uncertainties) if uncertainties else np.empty(0)
-        self.kept_mask_ = np.concatenate(masks) if masks else np.empty(0, dtype=bool)
-        self.candidate_labels_ = np.concatenate(labels) if labels else np.empty(0, dtype=y.dtype)
-        self.candidates_ = _safe_indexing(_stack(X, candidates), slice(y.size, None))
-        if missing:
-            reached = ', '.join(
-                f'class {label}: {self.sampling_strategy_[label] - n} of {self.sampling_strategy_[label]}'
-                for label, n in missing.items()
-            )
-            warnings.warn(
-                f'Stopped after {self.max_rounds} rounds with fewer curated samples than the strategy asks for, '
-                f'{reached}.',
-                UserWarning,
-                stacklevel=2,
-            )
-        return _stack(X, kept_X), np.hstack([y, *kept_y])
+        self.candidates_: FeatureArray = _safe_indexing(X, slice(0, 0))
+        self.candidate_labels_: Array = y[:0]
+        self.confidence_: FloatArray = np.empty(0)
+        self.uncertainty_: FloatArray = np.empty(0)
+        self.kept_mask_: BoolArray = np.empty(0, dtype=bool)
+        X_new, y_new = self._refill(X, y, self.sampling_strategy_, self.max_rounds, random_state)
+        return stack_samples(X, X_new), np.hstack([y, *y_new])
+
+    def _sample_round(
+        self: Self,
+        X: FeatureArray,
+        y: Array,
+        missing: dict[Any, int],
+        round_: int,
+        random_state: np.random.RandomState,
+        round_params: dict[str, Any],
+    ) -> tuple[FeatureArray, Array]:
+        """Generate the missing samples with the oversampler and return those the training dynamics support."""
+        X_candidates, y_candidates = self._candidates(X, y, missing, random_state)
+        confidence, uncertainty = self._score(X_candidates, y_candidates)
+        supported = (confidence >= self.confidence_threshold) & (uncertainty <= self.uncertainty_threshold)
+        kept = np.concatenate(
+            [np.flatnonzero(supported & (y_candidates == label))[:n] for label, n in missing.items()],
+        )
+        self.n_rounds_ = round_ + 1
+        self.candidates_ = stack_samples(self.candidates_, [X_candidates])
+        self.candidate_labels_ = np.concatenate([self.candidate_labels_, y_candidates])
+        self.confidence_ = np.concatenate([self.confidence_, confidence])
+        self.uncertainty_ = np.concatenate([self.uncertainty_, uncertainty])
+        self.kept_mask_ = np.concatenate([self.kept_mask_, np.isin(np.arange(y_candidates.size), kept)])
+        return _safe_indexing(X_candidates, kept), y_candidates[kept]

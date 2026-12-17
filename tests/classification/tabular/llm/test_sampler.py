@@ -9,11 +9,13 @@ import pytest
 import sklearn
 from imblearn.utils.estimator_checks import parametrize_with_checks as parametrize_with_imblearn_checks
 from joblib import Memory
+from sklearn.utils._param_validation import InvalidParameterError
 from sklearn.utils.estimator_checks import parametrize_with_checks
 from sklearn.utils.fixes import parse_version
 
 from imblearn_extra.classification.tabular.llm import LLMTabularOverSampler
-from imblearn_extra.errors import MissingMethodError
+from imblearn_extra.classification.text.llm import TextualGradientOptimizer
+from imblearn_extra.errors import InvalidTemplateError
 
 RANDOM_STATE = 0
 N_MAJORITY, N_MINORITY = 40, 10
@@ -27,8 +29,23 @@ FRAME = pd.DataFrame(
 )
 TARGET = pd.Series([0] * N_MAJORITY + [1] * N_MINORITY, name='churn')
 TOKEN = re.compile(r'^[A-Z0-9]{3}$')
+N_SEPARABLE_MAJORITY, N_SEPARABLE_MINORITY = 60, 30
+VALIDATION_SIZE = 0.1
+SEPARABLE_FRAME = pd.DataFrame(
+    {
+        'age': np.r_[RNG.randint(20, 41, N_SEPARABLE_MAJORITY), RNG.randint(60, 81, N_SEPARABLE_MINORITY)],
+        'income': np.round(
+            np.r_[RNG.uniform(0, 40, N_SEPARABLE_MAJORITY), RNG.uniform(60, 100, N_SEPARABLE_MINORITY)],
+            2,
+        ),
+        'member': pd.Categorical(RNG.choice(['yes', 'no'], N_SEPARABLE_MAJORITY + N_SEPARABLE_MINORITY)),
+    },
+)
+OVERLAPPING_FRAME = SEPARABLE_FRAME.assign(age=30, income=15.0)
+SEPARABLE_TARGET = pd.Series([0] * N_SEPARABLE_MAJORITY + [1] * N_SEPARABLE_MINORITY)
 ALT_TEMPLATE = 'Rows of a churn dataset.\n{examples}'
 OPTIMIZER_ROUNDS = 2
+OPTIMIZED_TEMPLATES = [(ALT_TEMPLATE, True), ('{examples} {label}', False), ('no field', False), ('', False)]
 N_SETS = 2
 MAX_CALLS = 2
 MAX_ROUNDS = 3
@@ -64,18 +81,20 @@ class EchoLLM:
 
 
 class FixedLLM:
-    """Return the same response to every prompt."""
+    """Return the same response to every prompt, and record the prompts."""
 
-    def __init__(self, response):
+    def __init__(self, response=None):
         self.response = response
+        self.prompts = []
 
     def __call__(self, prompt, n_samples):
-        """Return the response."""
+        """Record the prompt and return the response."""
+        self.prompts.append(prompt)
         return [self.response] if self.response is not None else []
 
 
 class SequenceOptimizer:
-    """Return the given prompts in turn."""
+    """Return the given prompts in turn, over and over, and record the calls."""
 
     def __init__(self, prompts):
         self.prompts = list(prompts)
@@ -84,7 +103,7 @@ class SequenceOptimizer:
     def step(self, prompt, feedback):
         """Record the call and return the next prompt."""
         self.calls.append((prompt, feedback))
-        return self.prompts[len(self.calls) - 1]
+        return self.prompts[(len(self.calls) - 1) % len(self.prompts)]
 
 
 def _set_rows(prompt, header):
@@ -93,11 +112,31 @@ def _set_rows(prompt, header):
     return [[line for line in block.splitlines() if line] for block in blocks[1:-1]]
 
 
+def _resample(X, optimizer, response=None, max_rounds=1):
+    """Run the sampler on the separable classes with held-out rows and the optimizer, and return it."""
+    sampler = LLMTabularOverSampler(
+        FixedLLM(response),
+        max_rounds=max_rounds,
+        validation_size=VALIDATION_SIZE,
+        prompt_optimizer=optimizer,
+        random_state=RANDOM_STATE,
+    )
+    with pytest.warns(UserWarning, match='not met'):
+        sampler.fit_resample(X, SEPARABLE_TARGET)
+    return sampler
+
+
+def _held_out_lines(X, sampler):
+    """Return the held-out rows as CSV of their values, the class first."""
+    rows = np.column_stack([SEPARABLE_TARGET.to_numpy(dtype=object), X.astype(object).to_numpy()])
+    return {','.join(str(value) for value in row) for row in rows[sampler.validation_indices_]}
+
+
 def test_prompt_structure():
     """Test that a prompt holds sets of class-balanced rows grouped by class, no row twice, ending with the header."""
     llm = EchoLLM()
     sampler = LLMTabularOverSampler(llm, n_sets=N_SETS, n_examples_per_class=3, max_rounds=1, random_state=RANDOM_STATE)
-    with pytest.warns(UserWarning, match='still missing'):
+    with pytest.warns(UserWarning, match='not met'):
         sampler.fit_resample(FRAME, TARGET)
     prompt = llm.prompts[0]
     header = 'class,age,income,member'
@@ -129,7 +168,7 @@ def test_categorical_values_are_tokens():
 def test_malformed_rows_dropped():
     """Test that invalid rows are dropped and recorded in the history with the reason."""
     sampler = LLMTabularOverSampler(FixedLLM(None), max_rounds=1, random_state=RANDOM_STATE)
-    with pytest.warns(UserWarning, match='still missing'):
+    with pytest.warns(UserWarning, match='not met'):
         sampler.fit_resample(FRAME, TARGET)
     minority, majority = sampler.tokens_[0][1], sampler.tokens_[0][0]
     member = sampler.tokens_[3]['yes']
@@ -143,7 +182,7 @@ def test_malformed_rows_dropped():
         ],
     )
     sampler.set_params(llm=FixedLLM(response))
-    with pytest.warns(UserWarning, match='still missing'):
+    with pytest.warns(UserWarning, match='not met'):
         X_res, _ = sampler.fit_resample(FRAME, TARGET)
     reasons = [reason for _, reason in sampler.history_[0]['dropped']]
     assert reasons == [
@@ -177,7 +216,8 @@ def test_array_input():
 def test_unmet_target_warns():
     """Test that the rounds stop at `max_rounds` with a warning when the LLM writes nothing valid."""
     sampler = LLMTabularOverSampler(FixedLLM('nonsense'), max_rounds=MAX_ROUNDS, random_state=RANDOM_STATE)
-    with pytest.warns(UserWarning, match='still missing'):
+    message = rf'{MAX_ROUNDS} rounds were run\. Samples obtained per class: \{{1: 0 of {N_MAJORITY - N_MINORITY}\}}'
+    with pytest.warns(UserWarning, match=message):
         X_res, _ = sampler.fit_resample(FRAME, TARGET)
     assert len(sampler.history_) == sampler.n_calls_ == MAX_ROUNDS
     pd.testing.assert_frame_equal(X_res, FRAME)
@@ -186,7 +226,7 @@ def test_unmet_target_warns():
 def test_call_budget():
     """Test that the rounds stop when the call budget is spent."""
     sampler = LLMTabularOverSampler(FixedLLM('nonsense'), max_calls=MAX_CALLS, random_state=RANDOM_STATE)
-    with pytest.warns(UserWarning, match='still missing'):
+    with pytest.warns(UserWarning, match='the LLM call budget was spent'):
         sampler.fit_resample(FRAME, TARGET)
     assert sampler.n_calls_ == len(sampler.history_) == MAX_CALLS
 
@@ -205,9 +245,11 @@ def test_cached_responses_cost_no_call(tmp_path):
 
 @pytest.mark.parametrize('template', ['no field', '{examples} {label}'])
 def test_invalid_template(template):
-    """Test that a template without the single field `{examples}` is rejected."""
-    with pytest.raises(ValueError, match='single field'):
-        LLMTabularOverSampler(EchoLLM(), template=template).fit_resample(FRAME, TARGET)
+    """Test that a template without the single field `{examples}` is rejected before any LLM call."""
+    llm = EchoLLM()
+    with pytest.raises(InvalidTemplateError, match=r'exactly the fields `\{examples\}`'):
+        LLMTabularOverSampler(llm, template=template).fit_resample(FRAME, TARGET)
+    assert not llm.prompts
 
 
 def test_template_text_reaches_the_prompt():
@@ -238,7 +280,7 @@ def test_no_scores_without_validation():
     sampler = LLMTabularOverSampler(EchoLLM(), prompt_optimizer=optimizer, random_state=RANDOM_STATE)
     sampler.fit_resample(FRAME, TARGET)
     assert all(entry['score'] is None for entry in sampler.history_)
-    assert not optimizer.calls
+    assert not sampler.prompt_optimizer_.calls
 
 
 def test_optimizer_steps_and_best_prompt():
@@ -252,22 +294,72 @@ def test_optimizer_steps_and_best_prompt():
         max_rounds=4,
         random_state=RANDOM_STATE,
     )
-    with pytest.warns(UserWarning, match='still missing'):
+    with pytest.warns(UserWarning, match='not met'):
         sampler.fit_resample(FRAME, TARGET)
-    assert len(optimizer.calls) == OPTIMIZER_ROUNDS
+    calls = sampler.prompt_optimizer_.calls
+    assert len(calls) == OPTIMIZER_ROUNDS
+    assert not optimizer.calls
     prompts = [entry['prompt'] for entry in sampler.history_]
     assert prompts[:4] == ['{examples}', 'no field', '{examples}', ALT_TEMPLATE]
     assert sampler.history_[1] == {'prompt': 'no field', 'score': None}
-    feedback = optimizer.calls[0][1]
+    feedback = calls[0][1]
     assert set(feedback) == {'recall', 'misclassified', 'rejected', 'n_candidates', 'n_accepted', 'diversity'}
     assert feedback['rejected'][0][1] == '1 values instead of 4'
     best = max((entry for entry in sampler.history_ if entry['score'] is not None), key=lambda entry: entry['score'])
     assert sampler.prompt_ == best['prompt']
 
 
+@pytest.mark.parametrize(('template', 'valid'), OPTIMIZED_TEMPLATES)
+def test_optimized_template(template, valid):
+    """Test that an optimizer prompt is used only with the single field `{examples}`, and recorded otherwise."""
+    sampler = _resample(SEPARABLE_FRAME, SequenceOptimizer([template]), max_rounds=2)
+    rounds = [entry['prompt'] for entry in sampler.history_ if 'n_generated' in entry]
+    discarded = [entry for entry in sampler.history_ if 'n_generated' not in entry]
+    assert rounds == (['{examples}', template] if valid else ['{examples}', '{examples}'])
+    assert discarded == ([] if valid else [{'prompt': template, 'score': None}] * 2)
+
+
+def test_recall_of_separable_classes():
+    """Test that a proxy trained on rows whose classes are apart classifies every held-out row right."""
+    sampler = _resample(SEPARABLE_FRAME, SequenceOptimizer(['{examples}']))
+    feedback = sampler.prompt_optimizer_.calls[0][1]
+    assert feedback['recall'] == pytest.approx(1.0)
+    assert feedback['misclassified'] == []
+
+
+def test_recall_of_overlapping_classes():
+    """Test that held-out rows the proxy misses are written as CSV of their values, and lower the recall."""
+    sampler = _resample(OVERLAPPING_FRAME, SequenceOptimizer(['{examples}']))
+    feedback = sampler.prompt_optimizer_.calls[0][1]
+    misclassified = feedback['misclassified']
+    assert misclassified
+    assert set(misclassified) <= _held_out_lines(OVERLAPPING_FRAME, sampler)
+    assert feedback['recall'] == pytest.approx(1 - len(misclassified) / sampler.validation_indices_.size)
+
+
+def test_round_feedback():
+    """Test that the feedback counts the rows, their diversity, and the dropped lines with their reason."""
+    tokens = _resample(SEPARABLE_FRAME, SequenceOptimizer(['{examples}'])).tokens_
+    row = f'{tokens[0][1]},70,90.00,{tokens[3]["yes"]}'
+    dropped = f'{tokens[0][1]},140,90.00,{tokens[3]["yes"]}'
+    sampler = _resample(SEPARABLE_FRAME, SequenceOptimizer(['{examples}']), response='\n'.join([row, row, dropped]))
+    feedback = sampler.prompt_optimizer_.calls[0][1]
+    assert (feedback['n_candidates'], feedback['n_accepted']) == (3, 2)
+    assert feedback['diversity'] == pytest.approx(0.5)
+    assert feedback['rejected'] == [(dropped, 'value out of range in column age')]
+
+
+def test_rejections_carry_their_reason():
+    """Test that a row dropped as out of range reaches the optimizer prompt as CSV with its reason."""
+    tokens = _resample(SEPARABLE_FRAME, SequenceOptimizer(['{examples}'])).tokens_
+    dropped = f'{tokens[0][1]},140,90.00,{tokens[3]["yes"]}'
+    sampler = _resample(SEPARABLE_FRAME, TextualGradientOptimizer(FixedLLM()), response=dropped)
+    assert f'- {dropped} (value out of range in column age)' in sampler.prompt_optimizer_.llm.prompts[0]
+
+
 def test_optimizer_without_step():
     """Test that an optimizer without `step` is rejected."""
-    with pytest.raises(MissingMethodError):
+    with pytest.raises(InvalidParameterError, match='step'):
         LLMTabularOverSampler(EchoLLM(), prompt_optimizer=object()).fit_resample(FRAME, TARGET)
 
 

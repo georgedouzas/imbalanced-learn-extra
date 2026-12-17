@@ -2,6 +2,7 @@
 
 from collections import Counter, OrderedDict
 from copy import deepcopy
+from warnings import catch_warnings, simplefilter
 
 import numpy as np
 import pytest
@@ -573,11 +574,25 @@ def test_distributor_without_fit_rejected():
         sampler.fit_resample(X, y)
 
 
-def test_fit_resample_pipeline_deprecated():
-    """Test that a pipeline as oversampler warns and points to the transformer parameter."""
-    sampler = ClusterOverSampler(make_pipeline(StandardScaler(), SMOTE(random_state=RANDOM_STATE)), clusterer=CLUSTERER)
-    with pytest.warns(FutureWarning, match='transformer'):
-        sampler.fit_resample(X_bin, y_bin)
+def test_fit_resample_pipeline():
+    """Test that a pipeline generates in the space of its transformer, returned transformed, without a warning."""
+    scaler, smote = StandardScaler(), SMOTE(random_state=RANDOM_STATE)
+    sampler = ClusterOverSampler(make_pipeline(scaler, smote), clusterer=CLUSTERER, random_state=RANDOM_STATE)
+    with catch_warnings():
+        simplefilter('error', FutureWarning)
+        X_res, y_res = sampler.fit_resample(X_bin, y_bin)
+    np.testing.assert_allclose(X_res[: X_bin.shape[0]], StandardScaler().fit_transform(X_bin))
+    assert len(set(Counter(y_res).values())) == 1
+    assert isinstance(sampler.oversampler_, SMOTE)
+    assert hasattr(sampler.pipeline_transformer_.steps[0][1], 'mean_')
+    assert not hasattr(scaler, 'mean_')
+
+
+@pytest.mark.parametrize('sampler', [KMeansSMOTE(), SOMO(), GeometricSOMO()])
+def test_ready_made_samplers_are_siblings(sampler):
+    """Test that the samplers with fixed inner estimators do not derive from the one that takes them."""
+    assert not isinstance(sampler, ClusterOverSampler)
+    assert not {'oversampler', 'clusterer', 'distributor', 'transformer'} & set(sampler.get_params(deep=False))
 
 
 @parametrize_with_checks([CHECKED_OVERSAMPLER])

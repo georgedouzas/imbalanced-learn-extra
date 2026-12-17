@@ -3,6 +3,7 @@
 # Author: Georgios Douzas <gdouzas@icloud.com>
 # License: MIT
 
+from abc import ABCMeta, abstractmethod
 from numbers import Integral, Real
 from typing import ClassVar, Self
 
@@ -12,18 +13,18 @@ from sklearn.base import BaseEstimator, clone
 from sklearn.ensemble import HistGradientBoostingRegressor, RandomForestClassifier
 from sklearn.multioutput import MultiOutputRegressor
 from sklearn.tree import DecisionTreeClassifier
-from sklearn.utils import check_random_state, get_tags
+from sklearn.utils import Tags, check_random_state, get_tags
 from sklearn.utils._param_validation import HasMethods, Interval
 from sklearn.utils.validation import check_is_fitted, validate_data
 
-from ...._types import FeatureLike, FloatArray, IntArray, RandomStateLike, TargetLike
+from ...._types import Array, FeatureLike, FloatArray, IntArray, RandomStateLike, TargetLike
+from ....utils import SEED_BOUND
 
 MIN_BATCH_SIZE = 16
 BATCH_FRACTION = 20
 ADAM_BETAS = (0.5, 0.999)
 MIN_HIDDEN_UNITS = 64
 ADAM_EPSILON = 1e-8
-SEED_BOUND = np.iinfo(np.int32).max
 FLOW_EPSILON = 1e-3
 
 
@@ -112,7 +113,64 @@ def _draw_within_leaves(
     return samples
 
 
-class ConditionalGAN(BaseEstimator):
+class BaseGenerator(BaseEstimator, metaclass=ABCMeta):
+    """Validate the input and hold the random state of a generator of synthetic samples.
+
+    A subclass implements `_fit` and `_sample`.
+    """
+
+    _parameter_constraints: ClassVar[dict[str, list[object]]] = {'random_state': ['random_state']}
+
+    @abstractmethod
+    def __init__(self: Self, random_state: RandomStateLike) -> None:
+        self.random_state = random_state
+
+    @abstractmethod
+    def _fit(self: Self, X: FloatArray, y: Array | None, random_state: np.random.RandomState) -> None:
+        """Fit the model to the validated data, where the classes are given only when the generator requires them."""
+
+    @abstractmethod
+    def _sample(self: Self, n_samples: int, y: object = None) -> FloatArray:
+        """Return samples of the fitted model, of a class when the generator is conditional."""
+
+    def fit(self: Self, X: FeatureLike, y: TargetLike | None = None) -> Self:
+        """Fit the generator.
+
+        Args:
+            X:
+                The input data.
+
+            y:
+                Ignored.
+
+        Returns:
+            The fitted generator.
+        """
+        self._validate_params()
+        random_state = check_random_state(self.random_state)
+        if get_tags(self).target_tags.required:
+            X, y_valid = validate_data(self, X, y, dtype=np.float64)
+            self._fit(X, y_valid, random_state)
+        else:
+            self._fit(validate_data(self, X, dtype=np.float64), None, random_state)
+        self.random_state_ = random_state
+        return self
+
+    def sample(self: Self, n_samples: int) -> FloatArray:
+        """Generate samples.
+
+        Args:
+            n_samples:
+                The number of samples.
+
+        Returns:
+            The samples, on the scale of the input.
+        """
+        check_is_fitted(self)
+        return self._sample(n_samples)
+
+
+class ConditionalGAN(BaseGenerator):
     """Conditional generative adversarial network, a generator of samples of a given class.
 
     The conditional GAN of Douzas and Bacao (Expert Systems with Applications, 2018) trains a generator against a
@@ -191,13 +249,13 @@ class ConditionalGAN(BaseEstimator):
     """
 
     _parameter_constraints: ClassVar[dict[str, list[object]]] = {
+        **BaseGenerator._parameter_constraints,
         'noise_dim': [Interval(Integral, 1, None, closed='left'), None],
         'generator_hidden_units': [Interval(Integral, 1, None, closed='left'), None],
         'discriminator_hidden_units': [Interval(Integral, 1, None, closed='left'), None],
         'n_epochs': [Interval(Integral, 1, None, closed='left')],
         'batch_size': [Interval(Integral, 1, None, closed='left'), None],
         'learning_rate': [Interval(Real, 0, None, closed='neither')],
-        'random_state': ['random_state'],
     }
 
     def __init__(
@@ -210,13 +268,19 @@ class ConditionalGAN(BaseEstimator):
         learning_rate: float = 0.0002,
         random_state: RandomStateLike = None,
     ) -> None:
+        super().__init__(random_state=random_state)
         self.noise_dim = noise_dim
         self.generator_hidden_units = generator_hidden_units
         self.discriminator_hidden_units = discriminator_hidden_units
         self.n_epochs = n_epochs
         self.batch_size = batch_size
         self.learning_rate = learning_rate
-        self.random_state = random_state
+
+    def __sklearn_tags__(self: Self) -> Tags:
+        """Declare that the classes are required."""
+        tags = super().__sklearn_tags__()
+        tags.target_tags.required = True
+        return tags
 
     def _generate(self: Self, noise: FloatArray, labels: FloatArray) -> tuple[FloatArray, FloatArray, FloatArray]:
         """Return the generator input, its hidden activations, and the generated samples on the [0, 1] scale."""
@@ -224,77 +288,28 @@ class ConditionalGAN(BaseEstimator):
         hidden, logits = _forward(self.generator_coefs_, inputs)
         return inputs, hidden, _sigmoid(logits)
 
-    def fit(self: Self, X: FeatureLike, y: TargetLike) -> Self:
-        """Train the generator against the discriminator on the samples and their classes.
-
-        Args:
-            X:
-                The input data.
-
-            y:
-                The class labels.
-
-        Returns:
-            The fitted generator.
-        """
-        self._validate_params()
-        X, y = validate_data(self, X, y, dtype=np.float64)
-        random_state = check_random_state(self.random_state)
-        self.classes_, codes = np.unique(y, return_inverse=True)
-        self.data_min_ = X.min(axis=0)
-        data_range = X.max(axis=0) - self.data_min_
-        self.data_range_ = np.where(data_range > 0, data_range, 1.0)
-        X_scaled = (X - self.data_min_) / self.data_range_
-        labels = np.eye(self.classes_.size)[codes]
-        n_samples, n_features = X.shape
-        default_units = max(MIN_HIDDEN_UNITS, 2 * (n_features + self.classes_.size))
+    def _initialize(
+        self: Self,
+        n_features: int,
+        random_state: np.random.RandomState,
+    ) -> tuple[list[list[FloatArray]], list[list[FloatArray]]]:
+        """Draw the coefficients of both networks, and return the zero moments of Adam of each network."""
+        n_classes = self.classes_.size
+        default_units = max(MIN_HIDDEN_UNITS, 2 * (n_features + n_classes))
         noise_dim = n_features if self.noise_dim is None else self.noise_dim
         g_units = default_units if self.generator_hidden_units is None else self.generator_hidden_units
         d_units = default_units if self.discriminator_hidden_units is None else self.discriminator_hidden_units
-        batch_size = self.batch_size or min(n_samples, max(MIN_BATCH_SIZE, n_samples // BATCH_FRACTION))
         self.generator_coefs_ = [
-            *_glorot(noise_dim + self.classes_.size, g_units, random_state),
+            *_glorot(noise_dim + n_classes, g_units, random_state),
             *_glorot(g_units, n_features, random_state),
         ]
         self.discriminator_coefs_ = [
-            *_glorot(n_features + self.classes_.size, d_units, random_state),
+            *_glorot(n_features + n_classes, d_units, random_state),
             *_glorot(d_units, 1, random_state),
         ]
-        moments = {
-            name: [[np.zeros_like(coef), np.zeros_like(coef)] for coef in coefs]
-            for name, coefs in (('d', self.discriminator_coefs_), ('g', self.generator_coefs_))
-        }
-        step = 0
-        d_losses, g_losses = np.zeros(self.n_epochs), np.zeros(self.n_epochs)
-        for epoch in range(self.n_epochs):
-            order = random_state.permutation(n_samples)
-            batches = [order[start : start + batch_size] for start in range(0, n_samples, batch_size)]
-            for batch in batches:
-                step += 1
-                batch_labels = labels[batch]
-                noise = random_state.uniform(-1.0, 1.0, size=(batch.size, noise_dim))
-                _, _, fake = self._generate(noise, batch_labels)
-                real_inputs = np.hstack([X_scaled[batch], batch_labels])
-                fake_inputs = np.hstack([fake, batch_labels])
-                inputs = np.vstack([real_inputs, fake_inputs])
-                hidden, logits = _forward(self.discriminator_coefs_, inputs)
-                real_loss, real_grad = _logistic_loss(logits[: batch.size], 1.0)
-                fake_loss, fake_grad = _logistic_loss(logits[batch.size :], 0.0)
-                grads, _ = _backward(self.discriminator_coefs_, inputs, hidden, np.vstack([real_grad, fake_grad]))
-                self._adam(self.discriminator_coefs_, grads, moments['d'], step)
-                g_inputs, g_hidden, fake = self._generate(noise, batch_labels)
-                fake_inputs = np.hstack([fake, batch_labels])
-                d_hidden, d_logits = _forward(self.discriminator_coefs_, fake_inputs)
-                g_loss, g_grad = _logistic_loss(d_logits, 1.0)
-                _, grad_inputs = _backward(self.discriminator_coefs_, fake_inputs, d_hidden, g_grad)
-                grad_logits = grad_inputs[:, :n_features] * fake * (1.0 - fake)
-                grads, _ = _backward(self.generator_coefs_, g_inputs, g_hidden, grad_logits)
-                self._adam(self.generator_coefs_, grads, moments['g'], step)
-                d_losses[epoch] += (real_loss + fake_loss) / len(batches)
-                g_losses[epoch] += g_loss / len(batches)
-        self.discriminator_loss_, self.generator_loss_ = d_losses, g_losses
-        self.random_state_ = random_state
-        return self
+        g_moments = [[np.zeros_like(coef), np.zeros_like(coef)] for coef in self.generator_coefs_]
+        d_moments = [[np.zeros_like(coef), np.zeros_like(coef)] for coef in self.discriminator_coefs_]
+        return g_moments, d_moments
 
     def _adam(
         self: Self,
@@ -312,7 +327,92 @@ class ConditionalGAN(BaseEstimator):
             corrected_second = moment[1] / (1 - beta2**step)
             coef[...] -= self.learning_rate * corrected_first / (np.sqrt(corrected_second) + ADAM_EPSILON)
 
-    def sample(self: Self, n_samples: int, y: object) -> FloatArray:
+    def _discriminator_step(
+        self: Self,
+        X: FloatArray,
+        labels: FloatArray,
+        noise: FloatArray,
+        moments: list[list[FloatArray]],
+        step: int,
+    ) -> float:
+        """Update the discriminator to tell the batch from the samples of the noise, and return its loss."""
+        _, _, fake = self._generate(noise, labels)
+        inputs = np.vstack([np.hstack([X, labels]), np.hstack([fake, labels])])
+        hidden, logits = _forward(self.discriminator_coefs_, inputs)
+        real_loss, real_grad = _logistic_loss(logits[: X.shape[0]], 1.0)
+        fake_loss, fake_grad = _logistic_loss(logits[X.shape[0] :], 0.0)
+        grads, _ = _backward(self.discriminator_coefs_, inputs, hidden, np.vstack([real_grad, fake_grad]))
+        self._adam(self.discriminator_coefs_, grads, moments, step)
+        return real_loss + fake_loss
+
+    def _generator_step(
+        self: Self,
+        labels: FloatArray,
+        noise: FloatArray,
+        moments: list[list[FloatArray]],
+        step: int,
+    ) -> float:
+        """Update the generator so that the discriminator takes its samples for real ones, and return its loss."""
+        inputs, hidden, fake = self._generate(noise, labels)
+        fake_inputs = np.hstack([fake, labels])
+        d_hidden, d_logits = _forward(self.discriminator_coefs_, fake_inputs)
+        loss, grad = _logistic_loss(d_logits, 1.0)
+        _, grad_inputs = _backward(self.discriminator_coefs_, fake_inputs, d_hidden, grad)
+        grad_logits = grad_inputs[:, : fake.shape[1]] * fake * (1.0 - fake)
+        grads, _ = _backward(self.generator_coefs_, inputs, hidden, grad_logits)
+        self._adam(self.generator_coefs_, grads, moments, step)
+        return loss
+
+    def _fit(self: Self, X: FloatArray, y: Array | None, random_state: np.random.RandomState) -> None:
+        """Train the generator against the discriminator on the scaled samples and their one-hot classes."""
+        n_samples, n_features = X.shape
+        self.classes_, codes = np.unique(np.asarray(y), return_inverse=True)
+        labels = np.eye(self.classes_.size)[codes]
+        self.data_min_ = X.min(axis=0)
+        data_range = X.max(axis=0) - self.data_min_
+        self.data_range_ = np.where(data_range > 0, data_range, 1.0)
+        X_scaled = (X - self.data_min_) / self.data_range_
+        g_moments, d_moments = self._initialize(n_features, random_state)
+        noise_dim = self.generator_coefs_[0].shape[0] - self.classes_.size
+        batch_size = self.batch_size or min(n_samples, max(MIN_BATCH_SIZE, n_samples // BATCH_FRACTION))
+        step = 0
+        self.discriminator_loss_, self.generator_loss_ = np.zeros(self.n_epochs), np.zeros(self.n_epochs)
+        for epoch in range(self.n_epochs):
+            order = random_state.permutation(n_samples)
+            batches = [order[start : start + batch_size] for start in range(0, n_samples, batch_size)]
+            for batch in batches:
+                step += 1
+                noise = random_state.uniform(-1.0, 1.0, size=(batch.size, noise_dim))
+                d_loss = self._discriminator_step(X_scaled[batch], labels[batch], noise, d_moments, step)
+                g_loss = self._generator_step(labels[batch], noise, g_moments, step)
+                self.discriminator_loss_[epoch] += d_loss / len(batches)
+                self.generator_loss_[epoch] += g_loss / len(batches)
+
+    def _sample(self: Self, n_samples: int, y: object = None) -> FloatArray:
+        """Return samples of a class from uniform noise."""
+        labels = np.zeros((n_samples, self.classes_.size))
+        labels[:, np.flatnonzero(self.classes_ == y)[0]] = 1.0
+        noise_dim = self.generator_coefs_[0].shape[0] - self.classes_.size
+        noise = self.random_state_.uniform(-1.0, 1.0, size=(n_samples, noise_dim))
+        _, _, samples = self._generate(noise, labels)
+        return samples * self.data_range_ + self.data_min_
+
+    def fit(self: Self, X: FeatureLike, y: TargetLike) -> Self:  # type: ignore[override]  # y is required
+        """Train the generator against the discriminator on the samples and their classes.
+
+        Args:
+            X:
+                The input data.
+
+            y:
+                The class labels.
+
+        Returns:
+            The fitted generator.
+        """
+        return super().fit(X, y)
+
+    def sample(self: Self, n_samples: int, y: object) -> FloatArray:  # type: ignore[override]  # y is required
         """Generate samples of a class.
 
         Args:
@@ -332,15 +432,10 @@ class ConditionalGAN(BaseEstimator):
         if y not in self.classes_:
             error_msg = f'The class {y!r} is not among the classes of the fit, {self.classes_.tolist()}.'
             raise ValueError(error_msg)
-        labels = np.zeros((n_samples, self.classes_.size))
-        labels[:, np.flatnonzero(self.classes_ == y)[0]] = 1.0
-        noise_dim = self.generator_coefs_[0].shape[0] - self.classes_.size
-        noise = self.random_state_.uniform(-1.0, 1.0, size=(n_samples, noise_dim))
-        _, _, samples = self._generate(noise, labels)
-        return samples * self.data_range_ + self.data_min_
+        return self._sample(n_samples, y)
 
 
-class ForestFlow(BaseEstimator):
+class ForestFlow(BaseGenerator):
     """Forest flow, a generator that learns a flow from noise to the data with tree ensembles.
 
     ForestFlow, or Forest-Diffusion (Jolicoeur-Martineau, Fatras, Kachman, AISTATS 2024), scales the features to
@@ -393,10 +488,10 @@ class ForestFlow(BaseEstimator):
     """
 
     _parameter_constraints: ClassVar[dict[str, list[object]]] = {
+        **BaseGenerator._parameter_constraints,
         'regressor': [HasMethods(['fit', 'predict']), None],
         'n_t': [Interval(Integral, 2, None, closed='left')],
         'duplicate_K': [Interval(Integral, 1, None, closed='left')],
-        'random_state': ['random_state'],
     }
 
     def __init__(
@@ -406,27 +501,13 @@ class ForestFlow(BaseEstimator):
         duplicate_K: int = 100,
         random_state: RandomStateLike = None,
     ) -> None:
+        super().__init__(random_state=random_state)
         self.regressor = regressor
         self.n_t = n_t
         self.duplicate_K = duplicate_K
-        self.random_state = random_state
 
-    def fit(self: Self, X: FeatureLike, y: TargetLike | None = None) -> Self:
-        """Fit a regressor of the velocity at each noise level.
-
-        Args:
-            X:
-                The input data.
-
-            y:
-                Ignored.
-
-        Returns:
-            The fitted generator.
-        """
-        self._validate_params()
-        X = validate_data(self, X, dtype=np.float64)
-        random_state = check_random_state(self.random_state)
+    def _fit(self: Self, X: FloatArray, y: Array | None, random_state: np.random.RandomState) -> None:
+        """Fit a regressor of the velocity at each noise level."""
         self.data_min_, self.data_max_ = X.min(axis=0), X.max(axis=0)
         data_range = np.where(self.data_max_ > self.data_min_, self.data_max_ - self.data_min_, 1.0)
         X_scaled = 2.0 * (X - self.data_min_) / data_range - 1.0
@@ -451,20 +532,9 @@ class ForestFlow(BaseEstimator):
                 },
             )
             self.regressors_.append(fitted.fit(level * targets + (1.0 - level) * noise, velocity))
-        self.random_state_ = random_state
-        return self
 
-    def sample(self: Self, n_samples: int) -> FloatArray:
-        """Generate samples by following the learned flow from noise.
-
-        Args:
-            n_samples:
-                The number of samples.
-
-        Returns:
-            The samples, on the scale of the input and within its range.
-        """
-        check_is_fitted(self)
+    def _sample(self: Self, n_samples: int, y: object = None) -> FloatArray:
+        """Return samples that follow the learned flow from noise, within the range of the input."""
         samples = self.random_state_.normal(size=(n_samples, self.n_features_in_))
         step = 1.0 / (self.n_t - 1)
         for level in range(self.n_t - 1):
@@ -473,7 +543,7 @@ class ForestFlow(BaseEstimator):
         return np.clip((samples + 1.0) / 2.0 * data_range + self.data_min_, self.data_min_, self.data_max_)
 
 
-class AdversarialRandomForest(BaseEstimator):
+class AdversarialRandomForest(BaseGenerator):
     """Adversarial random forest, a generator from the leaves of a forest that cannot tell real from synthetic rows.
 
     The adversarial random forest of Watson, Blesch, Kapar, and Wright (AISTATS 2023) starts from synthetic rows whose
@@ -543,12 +613,12 @@ class AdversarialRandomForest(BaseEstimator):
     """
 
     _parameter_constraints: ClassVar[dict[str, list[object]]] = {
+        **BaseGenerator._parameter_constraints,
         'n_estimators': [Interval(Integral, 1, None, closed='left')],
         'min_samples_leaf': [Interval(Integral, 1, None, closed='left')],
         'delta': [Interval(Real, 0, 0.5, closed='both')],
         'max_iter': [Interval(Integral, 0, None, closed='left')],
         'early_stop': ['boolean'],
-        'random_state': ['random_state'],
     }
 
     def __init__(
@@ -560,12 +630,12 @@ class AdversarialRandomForest(BaseEstimator):
         early_stop: bool = True,
         random_state: RandomStateLike = None,
     ) -> None:
+        super().__init__(random_state=random_state)
         self.n_estimators = n_estimators
         self.min_samples_leaf = min_samples_leaf
         self.delta = delta
         self.max_iter = max_iter
         self.early_stop = early_stop
-        self.random_state = random_state
 
     def _discriminate(
         self: Self,
@@ -582,22 +652,8 @@ class AdversarialRandomForest(BaseEstimator):
         )
         return forest.fit(np.vstack([X, X_synthetic]), np.repeat([0, 1], [X.shape[0], X_synthetic.shape[0]]))
 
-    def fit(self: Self, X: FeatureLike, y: TargetLike | None = None) -> Self:
-        """Train the forest adversarially and estimate the density of its leaves.
-
-        Args:
-            X:
-                The input data.
-
-            y:
-                Ignored.
-
-        Returns:
-            The fitted generator.
-        """
-        self._validate_params()
-        X = validate_data(self, X, dtype=np.float64)
-        random_state = check_random_state(self.random_state)
+    def _fit(self: Self, X: FloatArray, y: Array | None, random_state: np.random.RandomState) -> None:
+        """Train the forest adversarially and estimate the density of its leaves."""
         X_synthetic = np.column_stack([random_state.permutation(column) for column in X.T])
         forest = self._discriminate(X, X_synthetic, random_state)
         self.accuracies_ = [float(forest.oob_score_)]
@@ -614,8 +670,6 @@ class AdversarialRandomForest(BaseEstimator):
             forest = next_forest
         self.forest_ = forest
         self._estimate_density(X)
-        self.random_state_ = random_state
-        return self
 
     def _estimate_density(self: Self, X: FloatArray) -> None:
         """Estimate the share and the truncated normal of each leaf from the real rows."""
@@ -641,17 +695,8 @@ class AdversarialRandomForest(BaseEstimator):
         self.leaf_mean_, self.leaf_scale_ = np.array(means), np.array(scales)
         self.leaf_lower_, self.leaf_upper_ = np.array(lowers), np.array(uppers)
 
-    def sample(self: Self, n_samples: int) -> FloatArray:
-        """Generate samples from the leaves of the forest.
-
-        Args:
-            n_samples:
-                The number of samples.
-
-        Returns:
-            The samples.
-        """
-        check_is_fitted(self)
+    def _sample(self: Self, n_samples: int, y: object = None) -> FloatArray:
+        """Return samples from the leaves of the forest."""
         leaves = self.random_state_.choice(self.leaf_weights_.size, size=n_samples, p=self.leaf_weights_)
         mean, scale = self.leaf_mean_[leaves], self.leaf_scale_[leaves]
         constant = scale == 0

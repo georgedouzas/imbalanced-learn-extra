@@ -5,6 +5,7 @@ from collections import Counter
 import numpy as np
 import pytest
 from imblearn.over_sampling import SMOTE, BorderlineSMOTE
+from sklearn.base import BaseEstimator
 from sklearn.utils.estimator_checks import parametrize_with_checks
 
 from imblearn_extra.classification.text.embedding import InterpolationGenerator
@@ -18,6 +19,11 @@ TEXTS = [f'text {index}' for index in range(N_MAJORITY + N_MINORITY)]
 LABELS = np.array([0] * N_MAJORITY + [1] * N_MINORITY)
 N_SAMPLES = 5
 BUDGET = 2
+MINORITY_TEXTS = TEXTS[N_MAJORITY:]
+N_PARENTS = 3
+FIRST_PARENT, SECOND_PARENT = 0, 7
+STEPS = [0.1, 0.3, 0.5, 0.9]
+POINT = np.random.RandomState(RANDOM_STATE).normal(size=N_FEATURES)
 
 
 class Embedder:
@@ -66,6 +72,23 @@ class OffTopicDecoder(NearestParentDecoder):
         return 'off topic'
 
 
+class SegmentOverSampler(BaseEstimator):
+    """Add points of the class on the segment between two of its samples, or a given point."""
+
+    def __init__(self, step=0.5, point=None, sampling_strategy=None):
+        self.step = step
+        self.point = point
+        self.sampling_strategy = sampling_strategy
+
+    def fit_resample(self, X, y):
+        """Append the points the strategy asks for."""
+        [(label, n_total)] = self.sampling_strategy.items()
+        first, second = X[np.flatnonzero(y == label)[[FIRST_PARENT, SECOND_PARENT]]]
+        point = first + self.step * (second - first) if self.point is None else np.asarray(self.point)
+        n_new = n_total - int(np.sum(y == label))
+        return np.vstack([X, np.tile(point, (n_new, 1))]), np.concatenate([y, [label] * n_new])
+
+
 EMBEDDER = Embedder()
 
 
@@ -74,16 +97,54 @@ def _generator(decoder, **params):
     return InterpolationGenerator(EMBEDDER, decoder, random_state=RANDOM_STATE, **params).fit(TEXTS, LABELS)
 
 
+def _decode_one(oversampler, n_parents=None):
+    """Return the parents and weights decoded for one synthetic point of the minority."""
+    generator = _generator(NearestParentDecoder(), oversampler=oversampler, n_parents=n_parents)
+    generator.sample(1, y=1)
+    [(parents, weights)] = generator.decoder_.calls
+    return parents, np.array(weights)
+
+
 def test_parents_are_passed_to_the_decoder():
     """Test that SMOTE's two parents and their weights reproduce the synthetic point."""
-    decoder = NearestParentDecoder()
-    _generator(decoder).sample(N_SAMPLES, y=1)
-    assert len(decoder.calls) == N_SAMPLES
-    for parents, weights in decoder.calls:
+    generator = _generator(NearestParentDecoder())
+    generator.sample(N_SAMPLES, y=1)
+    assert len(generator.decoder_.calls) == N_SAMPLES
+    for parents, weights in generator.decoder_.calls:
         assert len(parents) == len(weights) == 2  # noqa: PLR2004
         assert set(parents) <= set(TEXTS[N_MAJORITY:])
         assert sum(weights) == pytest.approx(1)
         assert min(weights) > 0
+
+
+@pytest.mark.parametrize('step', STEPS)
+def test_recover_parents_finds_smote_parents(step):
+    """Test that the two parents of a point on a segment, and the step along it, are recovered exactly."""
+    parents, weights = _decode_one(SegmentOverSampler(step))
+    assert parents == [MINORITY_TEXTS[FIRST_PARENT], MINORITY_TEXTS[SECOND_PARENT]]
+    np.testing.assert_allclose(weights, [1 - step, step], atol=1e-6)
+
+
+def test_convex_weights_are_convex():
+    """Test that the weights are positive and sum to one, for a point that is no convex combination."""
+    _, weights = _decode_one(SegmentOverSampler(point=POINT))
+    assert (weights > 0).all()
+    assert weights.sum() == pytest.approx(1)
+
+
+def test_recover_parents_real_point_is_its_own_parent():
+    """Test that a real point is its own single parent."""
+    parents, weights = _decode_one(SegmentOverSampler(step=0.0))
+    assert parents == [MINORITY_TEXTS[FIRST_PARENT]]
+    np.testing.assert_allclose(weights, [1.0])
+
+
+def test_recover_parents_nearest_candidates_only():
+    """Test that with `n_parents` the parents are searched among the nearest real points of the class only."""
+    parents, _ = _decode_one(SegmentOverSampler(step=0.9), n_parents=N_PARENTS)
+    assert len(parents) <= N_PARENTS
+    assert MINORITY_TEXTS[SECOND_PARENT] in parents
+    assert MINORITY_TEXTS[FIRST_PARENT] not in parents
 
 
 def test_on_target_decodings_kept():
@@ -121,6 +182,15 @@ def test_budget_returns_decoded_texts():
     assert len(generator.sample(N_SAMPLES, y=1)) == BUDGET
     with pytest.raises(CallBudgetExhaustedError):
         generator.sample(N_SAMPLES, y=1)
+
+
+def test_refit_restarts_the_budget():
+    """Test that a refit after a spent budget decodes again, and that the decoder passed is unchanged."""
+    decoder = NearestParentDecoder(budget=BUDGET)
+    generator = _generator(decoder)
+    assert len(generator.sample(N_SAMPLES, y=1)) == BUDGET
+    assert len(generator.fit(TEXTS, LABELS).sample(N_SAMPLES, y=1)) == BUDGET
+    assert decoder.calls == []
 
 
 def test_inside_the_text_sampler():

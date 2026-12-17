@@ -3,9 +3,9 @@
 import pytest
 
 import imblearn_extra
-from imblearn_extra.errors import CallBudgetExhaustedError, InvalidOutputError
+from imblearn_extra.errors import CallBudgetExhaustedError, InvalidOutputError, InvalidTemplateError
 
-ERRORS = [(InvalidOutputError, TypeError), (CallBudgetExhaustedError, RuntimeError)]
+ERRORS = [(InvalidOutputError, TypeError), (CallBudgetExhaustedError, RuntimeError), (InvalidTemplateError, ValueError)]
 
 
 @pytest.mark.parametrize(('error', 'builtin'), ERRORS)

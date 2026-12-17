@@ -20,5 +20,5 @@ class NonAppendingSamplerError(ValueError):
     """A wrapped sampler changed or removed original samples, instead of appending synthetic ones after them."""
 
 
-class MissingMethodError(TypeError):
-    """A caller-supplied object lacks a method that the component calls, named in the message."""
+class InvalidTemplateError(ValueError):
+    """A prompt template lacks a field that the component fills in, or has another one."""

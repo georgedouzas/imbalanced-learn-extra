@@ -130,10 +130,10 @@ def test_multiclass_strategy():
     assert set(Counter(y_res.tolist()).values()) == {max(Counter(Y_MULTI.tolist()).values())}
 
 
-@pytest.mark.parametrize(('generator', 'method'), [(FitOnlyGenerator(), 'sample'), (SampleOnlyGenerator(), 'fit')])
-def test_missing_protocol(generator, method):
-    """Test that a generator without a method of the protocol raises an error naming it."""
-    with pytest.raises(TypeError, match=f'no `{method}` method'):
+@pytest.mark.parametrize('generator', [FitOnlyGenerator(), SampleOnlyGenerator()])
+def test_missing_protocol(generator):
+    """Test that a generator without a method of the protocol raises an error naming both methods."""
+    with pytest.raises(TypeError, match="implementing 'fit' and 'sample'"):
         GenerativeOverSampler(generator).fit_resample(X, y)
 
 
@@ -182,7 +182,7 @@ def test_no_overlap_by_default():
 def test_copied_rows_rejected():
     """Test that copies of real rows are rejected, counted, and replaced."""
     sampler = GenerativeOverSampler(CopyGenerator(), random_state=RANDOM_STATE)
-    with pytest.warns(UserWarning, match='samples short'):
+    with pytest.warns(UserWarning, match='not met'):
         X_res, _ = sampler.fit_resample(X, y)
     synthetic = X_res[X.shape[0] :]
     assert not (synthetic[:, None, :] == X[None, :, :]).all(axis=2).any()

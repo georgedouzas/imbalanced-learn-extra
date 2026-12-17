@@ -78,10 +78,12 @@ conventions are the taste it cannot check.
   never by its name. A base a client is expected to subclass MUST be re-exported.
 - Logic that two classes share MUST sit in a base class or a mixin. A concrete class MUST NOT inherit from another
   concrete class whose constructor parameters it lacks.
-- A base class or a mixin MUST live in the `_base` module of the lowest package that holds all its subclasses, with the
+- A base class or a mixin MUST live in a `_base` module, the one of the package that holds its subclasses, with the
   helpers it uses. Logic that another estimator of the same kind would repeat MUST go to the base class from the start.
-- A private module beside subpackages MUST be used by at least two of them, and MUST be a `_base` module. A small helper
-  that several packages use MUST go to `utils` instead of a module of its own.
+- Subpackages MUST be grouped by what they share, so a `_base` module beside subpackages MUST be used by every one of
+  them, and no other private module may sit beside them, except at the top level. A base that only some of them use MUST
+  live in the one it belongs to, and the others import it from its public surface.
+- A small helper that several packages use MUST go to `utils` instead of a module of its own.
 - A module that only one sibling module uses MUST be merged into it, unless it holds several public components or the
   merged module would pass 800 lines.
 - One module MUST be one concern, a file that grows two MUST be split, and small general helpers MUST share a
@@ -230,18 +232,17 @@ to fill in as the project takes shape.
   `ruff`, `mypy`, `bandit`, `pip-audit`, `deptry`, `pydoclint`, and `interrogate`, with `pytest` under branch coverage
   and randomized ordering.
 - Layout: library. The importable package under `src/imblearn_extra` is distributed to others.
-- Domains: the domain subpackages are tasks, `classification` and `regression`. A task holds data-type subpackages,
-  such as `classification.tabular` and `classification.text`, and each data type holds algorithm-family subpackages,
-  such as `classification.tabular.clover`, each exposing one flat surface from its `__init__`. An estimator that works
-  on any data type, such as `RegressionOverSampler`, is re-exported from its task's `__init__`. A task or data-type
-  `__init__` otherwise carries its docstring only and re-exports nothing. A helper MUST sit in the lowest package that
-  holds all its users. A task MUST NOT import another task. The LLM code of every data type lives in the family
-  `classification.text.llm`, since an LLM reads and writes text, so `tabular` MAY import the public surface of `text`,
-  and `text` MUST NOT import `tabular`.
+- Domains: the domain subpackages are tasks, `classification` and `regression`, and a task MUST NOT import another task.
+  Classification is grouped by method into `smote`, `clover`, and `generative`. The group `generative` holds the methods
+  that ask for samples until each class is full, with the families `models`, `curation`, `llm`, and `text`. Each family
+  exposes one flat surface from its `__init__`, and the `__init__` of a group carries its docstring only. An estimator
+  that works on any data type, such as `RegressionOverSampler`, is re-exported from its task's `__init__`. A package
+  MUST NOT be named after a data type only because its members take that data. The LLM code lives in
+  `classification.generative.llm`, and `text` imports it from there.
 - Base classes: the base classes of the samplers and the generators are private to the package and are not re-exported,
-  except the ones a client subclasses, such as `BaseFilter` and `BaseDistributor`. `classification/_base.py` is the
-  shared module of the data types, and holds the base of the samplers that ask for samples round after round.
-  `classification/text/_base.py` holds the bases of the text generators and oversamplers, and `regression/_base.py` the
-  bases of the relevances and the regression oversamplers.
+  except the ones a client subclasses, such as `BaseFilter` and `BaseDistributor`. `classification/generative/_base.py`
+  holds the base of the samplers that ask for samples round after round, which every family of `generative` uses. Every
+  other base lives in its family, and `regression/_base.py` holds the bases of the relevances and the regression
+  oversamplers.
 
-**Version**: 3.3.0 | **Ratified**: 2021-01-01 | **Last Amended**: 2026-12-17
+**Version**: 4.0.0 | **Ratified**: 2021-01-01 | **Last Amended**: 2026-12-17

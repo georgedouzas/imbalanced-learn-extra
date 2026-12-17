@@ -137,7 +137,7 @@ class RegressionOverSampler(BaseRegressionOverSampler):
     region of consecutive rare values forms a rare bin, labeled 1, 2, and so on by increasing target. A clone of the
     oversampler resamples the bins as classes, and each synthetic sample gets a continuous target. When the fitted
     oversampler records the two samples each synthetic sample comes from, in `parents_` and `parent_distances_` as
-    [`GeometricSMOTE`][imblearn_extra.classification.tabular.smote.GeometricSMOTE] does, the target is the average of
+    [`GeometricSMOTE`][imblearn_extra.classification.smote.GeometricSMOTE] does, the target is the average of
     their targets weighted by inverse distance. Otherwise, a clone of `regressor` fitted on the real samples of the bin
     predicts it, clipped to the target range of the bin.
 

@@ -17,12 +17,12 @@ from sklearn.decomposition import TruncatedSVD
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.pipeline import make_pipeline
 
-from imblearn_extra.classification.text.embedding import (
+from imblearn_extra.classification.generative.text import (
     EmbeddingOverSampler,
     InterpolationGenerator,
     InterpolationPromptDecoder,
+    TextOverSampler,
 )
-from imblearn_extra.classification.text.generation import TextOverSampler
 
 RANDOM_STATE = 0
 POSITIVE = [

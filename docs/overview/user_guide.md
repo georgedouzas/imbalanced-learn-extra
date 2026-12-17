@@ -42,37 +42,51 @@ categorical features.
 - Regression oversampling with `RegressionOverSampler`, which converts any oversampler, of any data type, into one that
   oversamples the rare values of a continuous target.
 
-The algorithms are grouped by task, then by the type of data they oversample, and then by algorithm family. The
-classification families that work on tabular data are imported from `imblearn_extra.classification.tabular.clover`,
-`imblearn_extra.classification.tabular.smote`, `imblearn_extra.classification.tabular.generative`,
-`imblearn_extra.classification.tabular.curation`, and `imblearn_extra.classification.tabular.llm`. The text families
-are imported from `imblearn_extra.classification.text.generation` and `imblearn_extra.classification.text.embedding`.
-The LLM tools that every LLM method uses, `TextualGradientOptimizer`, `ask_llm`, `check_strings`, `check_template`,
-and `template_fields`, are imported from `imblearn_extra.classification.text.llm`, since an LLM reads and writes text.
-`RegressionOverSampler` works on any data type, so it is imported from `imblearn_extra.regression` directly.
+The algorithms are grouped by task and then by method, so the algorithms of a package share how they generate samples.
+
+| Package | Content |
+| --- | --- |
+| `imblearn_extra.classification.smote` | Variations of SMOTE |
+| `imblearn_extra.classification.clover` | Clustering-based oversampling |
+| `imblearn_extra.classification.generative.models` | Generative models of the classes |
+| `imblearn_extra.classification.generative.curation` | Curation of the samples of any oversampler |
+| `imblearn_extra.classification.generative.llm` | LLM oversampling of mixed-type data, and the tools of every LLM method |
+| `imblearn_extra.classification.generative.text` | Oversampling of texts and of their embeddings |
+| `imblearn_extra.regression` | Regression oversampling, for any data type |
+
+The packages under `generative` generate candidates, check them, and ask for more until each class is full. The tools of
+every LLM method are `TextualGradientOptimizer`, `ask_llm`, `check_strings`, `check_template`, and `template_fields`.
 
 ## Migrating from earlier versions
 
-Version 0.4.0 grouped the package by data type, version 0.5.0 put the task first, and the next version moves the LLM
-helpers under text. The old paths were removed without a deprecation period, so each import needs the change below.
+Version 0.7.0 groups the classification algorithms by method instead of data type. The old paths were removed without a
+deprecation period, so each import needs the change below.
 
 | Old import path | New import path |
 | --- | --- |
-| `imblearn_extra.utils.ask_llm` (0.5) | `imblearn_extra.classification.text.llm.ask_llm` |
-| `imblearn_extra.utils.check_strings` (0.5) | `imblearn_extra.classification.text.llm.check_strings` |
-| `imblearn_extra.utils.template_fields` (0.5) | `imblearn_extra.classification.text.llm.template_fields` |
-| `imblearn_extra.tabular.clover` (0.4) | `imblearn_extra.classification.tabular.clover` |
-| `imblearn_extra.tabular.smote` (0.4) | `imblearn_extra.classification.tabular.smote` |
-| `imblearn_extra.text.generation` (0.4) | `imblearn_extra.classification.text.generation` |
-| `imblearn_extra.clover.over_sampling` (0.3) | `imblearn_extra.classification.tabular.clover` |
-| `imblearn_extra.clover.clusterer` (0.3) | `imblearn_extra.classification.tabular.clover` |
-| `imblearn_extra.clover.distribution` (0.3) | `imblearn_extra.classification.tabular.clover` |
-| `imblearn_extra.clover.distribution.base` (0.3) | `imblearn_extra.classification.tabular.clover` |
-| `imblearn_extra.gsmote` (0.3) | `imblearn_extra.classification.tabular.smote` |
-| `imblearn_extra.gsmote.geometric_smote` (0.3) | `imblearn_extra.classification.tabular.smote` |
+| `imblearn_extra.classification.tabular.smote` (0.6) | `imblearn_extra.classification.smote` |
+| `imblearn_extra.classification.tabular.clover` (0.6) | `imblearn_extra.classification.clover` |
+| `imblearn_extra.classification.tabular.generative` (0.6) | `imblearn_extra.classification.generative.models` |
+| `imblearn_extra.classification.tabular.curation` (0.6) | `imblearn_extra.classification.generative.curation` |
+| `imblearn_extra.classification.tabular.llm` (0.6) | `imblearn_extra.classification.generative.llm` |
+| `imblearn_extra.classification.text.llm` (0.6) | `imblearn_extra.classification.generative.llm` |
+| `imblearn_extra.classification.text.generation` (0.6) | `imblearn_extra.classification.generative.text` |
+| `imblearn_extra.classification.text.embedding` (0.6) | `imblearn_extra.classification.generative.text` |
+| `imblearn_extra.utils.ask_llm` (0.5) | `imblearn_extra.classification.generative.llm.ask_llm` |
+| `imblearn_extra.utils.check_strings` (0.5) | `imblearn_extra.classification.generative.llm.check_strings` |
+| `imblearn_extra.utils.template_fields` (0.5) | `imblearn_extra.classification.generative.llm.template_fields` |
+| `imblearn_extra.tabular.clover` (0.4) | `imblearn_extra.classification.clover` |
+| `imblearn_extra.tabular.smote` (0.4) | `imblearn_extra.classification.smote` |
+| `imblearn_extra.text.generation` (0.4) | `imblearn_extra.classification.generative.text` |
+| `imblearn_extra.clover.over_sampling` (0.3) | `imblearn_extra.classification.clover` |
+| `imblearn_extra.clover.clusterer` (0.3) | `imblearn_extra.classification.clover` |
+| `imblearn_extra.clover.distribution` (0.3) | `imblearn_extra.classification.clover` |
+| `imblearn_extra.clover.distribution.base` (0.3) | `imblearn_extra.classification.clover` |
+| `imblearn_extra.gsmote` (0.3) | `imblearn_extra.classification.smote` |
+| `imblearn_extra.gsmote.geometric_smote` (0.3) | `imblearn_extra.classification.smote` |
 
-For example, `from imblearn_extra.tabular.clover import KMeansSMOTE` becomes
-`from imblearn_extra.classification.tabular.clover import KMeansSMOTE`.
+For example, `from imblearn_extra.classification.tabular.clover import KMeansSMOTE` becomes
+`from imblearn_extra.classification.clover import KMeansSMOTE`.
 
 Version 0.7.0 changes three behaviors:
 
@@ -127,7 +141,7 @@ Initially, we generate multi-class imbalanced data represented by the input data
 [(0, 10), (1, 10), (2, 80)]
 ```
 
-Below we provided some examples of the `imblearn_extra.classification.tabular.clover` functionality.
+Below we provided some examples of the `imblearn_extra.classification.clover` functionality.
 
 ### KMeans-SMOTE algorithm
 
@@ -135,7 +149,7 @@ KMeans-SMOTE[^2] algorithm is a combination of [KMeans] clusterer and [SMOTE] ov
 `KMeansSMOTE` class. We initialize it with the default parameters and use it to resample the data:
 
 ```python
->>> from imblearn_extra.classification.tabular.clover import KMeansSMOTE
+>>> from imblearn_extra.classification.clover import KMeansSMOTE
 >>> kmeans_smote = KMeansSMOTE(random_state=5)
 >>> X_resampled, y_resampled = kmeans_smote.fit_resample(X, y)
 >>> print(sorted(Counter(y_resampled).items()))
@@ -189,7 +203,7 @@ and [DBSCAN] as the clustering algorithm:
 ```python
 >>> from sklearn.cluster import DBSCAN
 >>> from imblearn.over_sampling import BorderlineSMOTE
->>> from imblearn_extra.classification.tabular.clover import ClusterOverSampler
+>>> from imblearn_extra.classification.clover import ClusterOverSampler
 >>> dbscan_bsmote = ClusterOverSampler(oversampler=BorderlineSMOTE(random_state=5), clusterer=DBSCAN())
 >>> X_resampled, y_resampled = dbscan_bsmote.fit_resample(X, y)
 >>> print(sorted(Counter(y_resampled).items()))
@@ -275,7 +289,7 @@ DensityDistributor()
 The `DensityDistributor` objects can be parametrized:
 
 ```python
->>> from imblearn_extra.classification.tabular.clover import DensityDistributor
+>>> from imblearn_extra.classification.clover import DensityDistributor
 >>> distributor = DensityDistributor(distances_exponent=0)
 ```
 
@@ -329,7 +343,7 @@ Initially, we generate multi-class imbalanced data represented by the input data
 We can use `GeometricSMOTE` to resample the data:
 
 ```python
->>> from imblearn_extra.classification.tabular.smote import GeometricSMOTE
+>>> from imblearn_extra.classification.smote import GeometricSMOTE
 >>> geometric_smote = GeometricSMOTE()
 >>> X_resampled, y_resampled = geometric_smote.fit_resample(X, y)
 >>> from collections import Counter
@@ -409,7 +423,7 @@ vertices of a simplex drawn uniformly, with weights from a flat Dirichlet distri
 are edges, as in SMOTE:
 
 ```python
->>> from imblearn_extra.classification.tabular.smote import SimplicialSMOTE
+>>> from imblearn_extra.classification.smote import SimplicialSMOTE
 >>> X, y = make_classification(n_classes=3, weights=[0.10, 0.10, 0.80], random_state=0, n_informative=10)
 >>> sampler = SimplicialSMOTE(k_neighbors=5, max_dim=3, random_state=0)
 >>> X_resampled, y_resampled = sampler.fit_resample(X, y)
@@ -451,7 +465,7 @@ one more class, and an unconditional one is fitted without it, so the synthetic 
 does not share. No sample of the overlap is generated, and the original samples keep their labels:
 
 ```python
->>> from imblearn_extra.classification.tabular.generative import AdversarialRandomForest, GenerativeOverSampler
+>>> from imblearn_extra.classification.generative.models import AdversarialRandomForest, GenerativeOverSampler
 >>> X, y = make_classification(n_samples=1000, weights=[0.9, 0.1], random_state=0)
 >>> sampler = GenerativeOverSampler(AdversarialRandomForest(), overlap_class=True, random_state=0)
 >>> X_resampled, y_resampled = sampler.fit_resample(X, y)
@@ -493,7 +507,7 @@ again for the samples still missing, until every class reaches its sampling stra
 
 ```python
 >>> from imblearn.over_sampling import SMOTE
->>> from imblearn_extra.classification.tabular.curation import CuratedOverSampler
+>>> from imblearn_extra.classification.generative.curation import CuratedOverSampler
 >>> X, y = make_classification(n_samples=500, weights=[0.8, 0.2], flip_y=0.05, random_state=0)
 >>> sampler = CuratedOverSampler(SMOTE(), random_state=0)
 >>> X_resampled, y_resampled = sampler.fit_resample(X, y)
@@ -528,7 +542,7 @@ needs rows:
 
 ```python
 >>> import pandas as pd
->>> from imblearn_extra.classification.tabular.llm import LLMTabularOverSampler
+>>> from imblearn_extra.classification.generative.llm import LLMTabularOverSampler
 >>> member = pd.Categorical(['yes', 'no', 'no', 'yes', 'no', 'yes'])
 >>> X = pd.DataFrame({'age': [25, 32, 47, 51, 38, 62], 'member': member})
 >>> y = pd.Series([0, 0, 0, 0, 1, 1], name='churn')
@@ -580,7 +594,7 @@ returns a list of strings, so the package depends on no provider and never holds
 ```python
 >>> from collections import Counter
 >>> import numpy as np
->>> from imblearn_extra.classification.text.generation import PromptGenerator, TextOverSampler
+>>> from imblearn_extra.classification.generative.text import PromptGenerator, TextOverSampler
 >>> texts = ['good movie', 'great film', 'nice plot', 'fine acting', 'awful movie', 'bad film']
 >>> labels = [1, 1, 1, 1, 0, 0]
 >>> def llm(prompt, n_samples):
@@ -601,13 +615,13 @@ calls `sample(n_samples, y=label)` for each class to oversample, so the generato
 `InterpolationGenerator` does. A generator with a `refine(feedback)` method receives the feedback of each round when
 `validation_size` is set, as described in [Prompt optimization](#prompt-optimization). When it also has a
 `round_size(n_samples)` method, which takes the number of texts still missing, each of these rounds asks for as many
-texts as it returns. To write a generator of your own around an LLM, `imblearn_extra.classification.text.llm` has
+texts as it returns. To write a generator of your own around an LLM, `imblearn_extra.classification.generative.llm` has
 `ask_llm`, which calls the LLM within a budget of calls and through a joblib cache, `check_template`, which raises when
 a template does not have the fields you need, and `template_fields`, which lists the fields of a prompt template:
 
 ```python
 >>> from joblib import Memory
->>> from imblearn_extra.classification.text.llm import ask_llm, template_fields
+>>> from imblearn_extra.classification.generative.llm import ask_llm, template_fields
 >>> template_fields('Write {n_samples} texts of {label}, like {examples}')
 ['n_samples', 'label', 'examples']
 >>> ask_llm(llm, 'Write two poor reviews.', 2, 0, Memory(location=None, verbose=0), 0, None)
@@ -643,7 +657,7 @@ them when the generator often writes texts of another class or off topic, as a s
 embedder that places unseen texts by meaning, such as a sentence-embedding model:
 
 ```python
->>> from imblearn_extra.classification.text.generation import FidelityFilter, NoveltyFilter, SupportFilter
+>>> from imblearn_extra.classification.generative.text import FidelityFilter, NoveltyFilter, SupportFilter
 >>> filters = [FidelityFilter(), NoveltyFilter(), SupportFilter()]
 >>> sampler = TextOverSampler(PromptGenerator(llm), embedder, filters=filters, random_state=0)
 ```
@@ -669,7 +683,7 @@ prompt is scored on a round of its own. Every prompt and its score are in `histo
 `prompt_`:
 
 ```python
->>> from imblearn_extra.classification.text.llm import TextualGradientOptimizer
+>>> from imblearn_extra.classification.generative.llm import TextualGradientOptimizer
 >>> def critic(prompt, n_samples):
 ...     if 'Do not write the new prompt' in prompt:
 ...         return ['Ask for short reviews.']
@@ -706,7 +720,7 @@ and synthetic embeddings, a training set for a classifier on the embeddings:
 
 ```python
 >>> from imblearn.over_sampling import SMOTE
->>> from imblearn_extra.classification.text.embedding import EmbeddingOverSampler
+>>> from imblearn_extra.classification.generative.text import EmbeddingOverSampler
 >>> vocabulary = ['good', 'great', 'fine', 'bad', 'poor', 'dull']
 >>> def embedder(texts):
 ...     return np.array([[text.split().count(word) for word in vocabulary] for text in texts], dtype=float)
@@ -732,7 +746,7 @@ embedding lies within `max_decode_distance` of its point, by default no farther 
 dropped decodings are counted in `n_rejected_`:
 
 ```python
->>> from imblearn_extra.classification.text.embedding import InterpolationGenerator
+>>> from imblearn_extra.classification.generative.text import InterpolationGenerator
 >>> class Decoder:
 ...     def decode(self, parents, weights):
 ...         return parents[int(np.argmax(weights))]

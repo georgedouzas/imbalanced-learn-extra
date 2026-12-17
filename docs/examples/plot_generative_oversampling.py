@@ -12,7 +12,7 @@ import numpy as np
 from imblearn.over_sampling import SMOTE
 from sklearn.neighbors import KNeighborsClassifier
 
-from imblearn_extra.classification.tabular.generative import (
+from imblearn_extra.classification.generative.models import (
     AdversarialRandomForest,
     ConditionalGAN,
     ForestFlow,

@@ -18,7 +18,7 @@ from sklearn.model_selection import StratifiedKFold, cross_val_score
 from sklearn.neighbors import KNeighborsClassifier
 from sklearn.preprocessing import StandardScaler
 
-from imblearn_extra.classification.tabular.smote import GeometricSMOTE, SimplicialSMOTE
+from imblearn_extra.classification.smote import GeometricSMOTE, SimplicialSMOTE
 
 RANDOM_STATE = 0
 DATASETS = ['ecoli', 'yeast_me2', 'abalone', 'spectrometer', 'libras_move', 'oil']

@@ -58,6 +58,17 @@ why they override methods only to undo it. `BaseSOMO` resolves `som_estimator`, 
 oversampler and the arguments of the distributor. Keeping the concrete parent would preserve `isinstance`, but it would
 also keep the cause of the duplication.
 
+### A pipeline stays a supported `oversampler`
+
+imbalanced-learn's pipeline has `fit_resample` and returns transformed data, so a pipeline inside `ClusterOverSampler`
+follows its behavior. It also covers a case `transformer` does not: clusters on the original data with samples generated
+in the transformed space. `transformer` does the reverse, so both stay, and the user guide says when to use each.
+
+The base class has a method that maps the data to the space of the oversampler and returns it unchanged.
+`ClusterOverSampler` overrides it with the clones of the steps before the oversampler, fitted and exposed as
+`pipeline_transformer_`, so the base knows nothing about pipelines. Removing the support was rejected, since it would
+take away that case to save a few lines.
+
 ### `BaseIterativeOverSampler` runs the rounds
 
 It sits in `classification/_base.py`, the lowest package that holds its tabular and text users. It offers:
@@ -131,8 +142,5 @@ they asked for.
 | Before | After |
 |---|---|
 | `isinstance(sampler, ClusterOverSampler)` for `KMeansSMOTE`, `SOMO`, `GeometricSOMO` | check the class itself |
-| `ClusterOverSampler(make_pipeline(scaler, SMOTE()))` | `ClusterOverSampler(SMOTE(), transformer=scaler)` |
 | `except MissingMethodError` | `except InvalidParameterError`, from `sklearn.utils._param_validation`, or `ValueError` |
 | a `PromptGenerator` template without one of its fields | add the missing field |
-
-The pipeline row is not an exact equivalent: with `transformer`, the samples are generated from the original features.

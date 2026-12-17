@@ -18,7 +18,9 @@ Each group ends with the suite, the linters, and the recorded outputs of task 1.
   their declared fields, and verify with a test that a wrong template fails in every LLM component without a call
 - [ ] 2.4 Pass the working data of `TextOverSampler` as arguments, and verify with a test that `fit_resample` adds no
   private attribute
-- [ ] 2.5 Document the copying of decoders and optimizers and the template fields in the user guide, and verify that
+- [ ] 2.5 Fit clones of the pipeline steps in `ClusterOverSampler`, and verify with a test that the scaler the caller
+  passed is not fitted
+- [ ] 2.6 Document the copying of decoders and optimizers and the template fields in the user guide, and verify that
   its examples pass
 
 ## 3. Shared helpers and errors
@@ -30,10 +32,11 @@ Each group ends with the suite, the linters, and the recorded outputs of task 1.
 
 ## 4. Clustering family
 
-- [ ] 4.1 Remove the pipeline support from `ClusterOverSampler`, raise `UnsupportedEstimatorError`, update the user
-  guide, and verify with a test that the message names `transformer`
-- [ ] 4.2 Extract the abstract `BaseClusterOverSampler`, make `KMeansSMOTE` derive from it, and verify with a test that
-  `KMeansSMOTE` is not a `ClusterOverSampler`
+- [ ] 4.1 Remove the deprecation warning of a pipeline `oversampler`, explain in the user guide and the docstring when
+  to use a pipeline and when `transformer`, and verify with a test that no warning is raised and the output is
+  transformed
+- [ ] 4.2 Extract the abstract `BaseClusterOverSampler`, keep the pipeline support in `ClusterOverSampler`,
+  make `KMeansSMOTE` derive from the base, and verify with a test that `KMeansSMOTE` is not a `ClusterOverSampler`
 - [ ] 4.3 Extract `BaseSOMO` for `SOMO` and `GeometricSOMO`, and verify that `som_estimator` is resolved in one place
 - [ ] 4.4 Merge the modules into `_cluster`, `_distribution`, `_som`, and `_smote`, merge their tests the same way, and
   verify that the surface of `clover` is unchanged

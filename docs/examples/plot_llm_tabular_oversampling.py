@@ -14,7 +14,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-from imblearn_extra.classification.tabular.llm import LLMTabularOverSampler
+from imblearn_extra.classification.generative.llm import LLMTabularOverSampler
 
 RANDOM_STATE = 0
 RNG = np.random.RandomState(RANDOM_STATE)

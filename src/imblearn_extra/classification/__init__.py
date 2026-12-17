@@ -1,9 +1,11 @@
 """Oversampling algorithms for classification.
 
-Each data type is a subpackage with its own algorithm families:
+Each method is a subpackage with its own surface:
 
-- [`tabular`][imblearn_extra.classification.tabular]: oversampling of feature matrices, with the families `clover`,
-`smote`, `generative`, `curation`, and `llm`.
-- [`text`][imblearn_extra.classification.text]: oversampling of texts, with the families `generation` and `embedding`,
-and the LLM code of every data type in `llm`.
+- [`smote`][imblearn_extra.classification.smote]: variations of the SMOTE data generation mechanism, with
+`GeometricSMOTE`, `SimplicialSMOTE`, `SimplicialBorderlineSMOTE`, and `SimplicialADASYN`.
+- [`clover`][imblearn_extra.classification.clover]: clustering-based oversampling, with `ClusterOverSampler`,
+`KMeansSMOTE`, `SOMO`, and `GeometricSOMO`.
+- [`generative`][imblearn_extra.classification.generative]: the methods that generate candidates, check them, and ask
+for more until each class is full, with the families `models`, `curation`, `llm`, and `text`.
 """

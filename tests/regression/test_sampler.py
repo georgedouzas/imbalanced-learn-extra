@@ -19,8 +19,8 @@ from sklearn.preprocessing import FunctionTransformer
 from sklearn.utils._param_validation import InvalidParameterError
 from sklearn.utils.estimator_checks import parametrize_with_checks
 
-from imblearn_extra.classification.tabular.smote import GeometricSMOTE
-from imblearn_extra.classification.text.generation import PromptGenerator, TextOverSampler
+from imblearn_extra.classification.generative.text import PromptGenerator, TextOverSampler
+from imblearn_extra.classification.smote import GeometricSMOTE
 from imblearn_extra.regression import BoxPlotRelevance, RegressionOverSampler
 
 RANDOM_STATE = 0

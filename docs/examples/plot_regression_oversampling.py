@@ -15,7 +15,7 @@ from imblearn.pipeline import make_pipeline
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.model_selection import train_test_split
 
-from imblearn_extra.classification.tabular.smote import GeometricSMOTE
+from imblearn_extra.classification.smote import GeometricSMOTE
 from imblearn_extra.regression import RegressionOverSampler
 
 RANDOM_STATE = 0

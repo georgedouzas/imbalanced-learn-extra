@@ -19,7 +19,7 @@ from sklearn.datasets import fetch_openml
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.model_selection import train_test_split
 
-from imblearn_extra.classification.tabular.smote import GeometricSMOTE
+from imblearn_extra.classification.smote import GeometricSMOTE
 
 
 def plot_mnist_samples(X, y, title=None, n_subplots=None):

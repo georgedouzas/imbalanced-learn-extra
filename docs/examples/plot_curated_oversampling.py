@@ -15,7 +15,7 @@ from sklearn.datasets import make_classification
 from sklearn.model_selection import StratifiedKFold, cross_validate
 from sklearn.neighbors import KNeighborsClassifier
 
-from imblearn_extra.classification.tabular.curation import CuratedOverSampler
+from imblearn_extra.classification.generative.curation import CuratedOverSampler
 
 RANDOM_STATE = 0
 

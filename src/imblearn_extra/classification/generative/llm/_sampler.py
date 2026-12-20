@@ -21,15 +21,15 @@ from sklearn.utils._param_validation import Interval
 from sklearn.utils.validation import validate_data
 
 from ...._types import (
-    LLM,
     Array,
     BoolArray,
     FeatureArray,
     FeatureLike,
     FloatArray,
     IntArray,
+    LLMCallable,
     ObjectArray,
-    PromptOptimizer,
+    PromptOptimizerProtocol,
     RandomStateLike,
     TargetLike,
 )
@@ -447,7 +447,7 @@ class LLMTabularOverSampler(PromptOptimizationMixin, BaseIterativeOverSampler):
 
     def __init__(
         self: Self,
-        llm: LLM,
+        llm: LLMCallable,
         template: str | None = None,
         sampling_strategy: dict[int, int] | str | float = 'auto',
         n_sets: int = 4,
@@ -457,7 +457,7 @@ class LLMTabularOverSampler(PromptOptimizationMixin, BaseIterativeOverSampler):
         max_calls: int | None = None,
         memory: str | Memory | None = None,
         validation_size: float | None = None,
-        prompt_optimizer: PromptOptimizer | None = None,
+        prompt_optimizer: PromptOptimizerProtocol | None = None,
         n_iterations: int = 3,
         random_state: RandomStateLike = None,
     ) -> None:

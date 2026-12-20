@@ -13,7 +13,7 @@ from imblearn.over_sampling import SMOTE
 from sklearn.cluster import KMeans, MiniBatchKMeans
 from sklearn.neighbors import NearestNeighbors
 
-from ..._types import RandomStateLike, SamplingStrategy
+from ..._types import RandomStateLike, SamplingStrategyLike
 from ..smote import GeometricSMOTE
 from ._base import CLUSTERER_SIZES, BaseClusterSMOTE
 from ._distribution import DensityDistributor
@@ -199,7 +199,7 @@ class KMeansSMOTE(BaseClusterSMOTE):
 
     def __init__(
         self: Self,
-        sampling_strategy: SamplingStrategy = 'auto',
+        sampling_strategy: SamplingStrategyLike = 'auto',
         random_state: RandomStateLike = None,
         k_neighbors: NearestNeighbors | int = 5,
         kmeans_estimator: KMeans | MiniBatchKMeans | int | float | None = None,
@@ -377,7 +377,7 @@ class SOMO(BaseClusterSMOTE):
 
     def __init__(
         self: Self,
-        sampling_strategy: SamplingStrategy = 'auto',
+        sampling_strategy: SamplingStrategyLike = 'auto',
         random_state: RandomStateLike = None,
         k_neighbors: NearestNeighbors | int = 5,
         som_estimator: SOM | int | float | None = None,
@@ -588,7 +588,7 @@ class GeometricSOMO(BaseClusterSMOTE):
 
     def __init__(
         self: Self,
-        sampling_strategy: SamplingStrategy = 'auto',
+        sampling_strategy: SamplingStrategyLike = 'auto',
         random_state: RandomStateLike = None,
         k_neighbors: NearestNeighbors | int = 5,
         truncation_factor: float = 1.0,

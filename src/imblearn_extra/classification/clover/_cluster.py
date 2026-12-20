@@ -17,7 +17,7 @@ from ..._types import (
     Array,
     FeatureArray,
     RandomStateLike,
-    SamplingStrategy,
+    SamplingStrategyLike,
 )
 from ._base import BaseClusterOverSampler, BaseDistributor
 from ._distribution import DensityDistributor
@@ -196,7 +196,7 @@ class ClusterOverSampler(BaseClusterOverSampler):
         raise_error: bool = True,
         random_state: RandomStateLike = None,
         n_jobs: int | None = None,
-        sampling_strategy: SamplingStrategy | None = None,
+        sampling_strategy: SamplingStrategyLike | None = None,
         transformer: TransformerMixin | None = None,
     ) -> None:
         super().__init__(

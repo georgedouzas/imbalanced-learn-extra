@@ -13,7 +13,7 @@ from sklearn.base import BaseEstimator, clone
 from sklearn.utils import check_random_state
 from sklearn.utils._param_validation import HasMethods
 
-from ...._types import Array, Embedder, FloatArray, ObjectArray, RandomStateLike, TargetLike
+from ...._types import Array, EmbedderCallable, FloatArray, ObjectArray, RandomStateLike, TargetLike
 from ....utils import seed_estimator
 from ._base import BaseTextOverSampler, check_texts, embed
 
@@ -76,7 +76,7 @@ class EmbeddingOverSampler(BaseTextOverSampler):
 
     def __init__(
         self: Self,
-        embedder: Embedder,
+        embedder: EmbedderCallable,
         oversampler: BaseEstimator | None = None,
         sampling_strategy: dict[int, int] | str | float = 'auto',
         random_state: RandomStateLike = None,

@@ -15,7 +15,16 @@ from sklearn.base import BaseEstimator, _fit_context
 from sklearn.utils import Tags, check_consistent_length, check_random_state
 from sklearn.utils.validation import check_is_fitted, validate_data
 
-from ...._types import Array, BoolArray, Embedder, FloatArray, IntArray, ObjectArray, RandomStateLike, TargetLike
+from ...._types import (
+    Array,
+    BoolArray,
+    EmbedderCallable,
+    FloatArray,
+    IntArray,
+    ObjectArray,
+    RandomStateLike,
+    TargetLike,
+)
 from ....errors import InvalidOutputError
 
 
@@ -42,7 +51,7 @@ def check_texts(X: object) -> ObjectArray:
     raise ValueError(error_msg)
 
 
-def embed(embedder: Embedder, texts: Sequence[str] | ObjectArray) -> FloatArray:
+def embed(embedder: EmbedderCallable, texts: Sequence[str] | ObjectArray) -> FloatArray:
     """Embed the texts, or raise when the embedder does not return one row per text.
 
     Args:

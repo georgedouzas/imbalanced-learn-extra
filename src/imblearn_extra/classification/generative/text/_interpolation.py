@@ -16,7 +16,7 @@ from sklearn.neighbors import NearestNeighbors
 from sklearn.utils._param_validation import HasMethods, Interval
 from sklearn.utils.validation import check_is_fitted
 
-from ...._types import LLM, Array, Decoder, Embedder, FloatArray, IntArray, RandomStateLike
+from ...._types import Array, DecoderProtocol, EmbedderCallable, FloatArray, IntArray, LLMCallable, RandomStateLike
 from ....errors import CallBudgetExhaustedError
 from ....utils import SEED_BOUND
 from ..llm import LLMMixin, check_template
@@ -101,7 +101,7 @@ class InterpolationPromptDecoder(LLMMixin, BaseEstimator):
 
     def __init__(
         self: Self,
-        llm: LLM,
+        llm: LLMCallable,
         template: str | None = None,
         max_calls: int | None = None,
         memory: str | Memory | None = None,
@@ -239,8 +239,8 @@ class InterpolationGenerator(BaseTextGenerator):
 
     def __init__(
         self: Self,
-        embedder: Embedder,
-        decoder: Decoder,
+        embedder: EmbedderCallable,
+        decoder: DecoderProtocol,
         oversampler: BaseEstimator | None = None,
         max_decode_distance: float | None = None,
         n_parents: int | None = None,

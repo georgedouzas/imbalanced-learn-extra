@@ -1,9 +1,4 @@
-"""Define the type aliases, type variables, and protocols shared across the package.
-
-Array-likes accepted before validation end in `Like`, validated arrays in `Array`, and arrays of a single dtype are
-named after it. A type variable ends in `T`. A protocol is named after the object it describes, and declares the
-methods that the package calls on an object a user passes.
-"""
+"""Define the type aliases, type variables, and protocols shared across the package."""
 
 # Author: Georgios Douzas <gdouzas@icloud.com>
 # License: MIT

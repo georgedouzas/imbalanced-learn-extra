@@ -7,10 +7,11 @@ import inspect
 
 import numpy as np
 from scipy import sparse
+from sklearn.base import BaseEstimator
 from sklearn.neighbors import NearestNeighbors
 from sklearn.utils import _safe_indexing
 
-from ._types import Array, EstimatorT, FeatureArray, FloatArray, IntArray
+from ._types import Array, FeatureArray, FloatArray, IntArray
 
 DANGER_SHARE = 0.5
 SEED_BOUND = np.iinfo(np.int32).max
@@ -37,7 +38,10 @@ def is_conditional(generator: object) -> bool:
     return 'y' in inspect.signature(generator.sample).parameters  # type: ignore[attr-defined]
 
 
-def seed_estimator(estimator: EstimatorT, random_state: np.random.RandomState) -> EstimatorT:
+def seed_estimator[EstimatorT: BaseEstimator](
+    estimator: EstimatorT,
+    random_state: np.random.RandomState,
+) -> EstimatorT:
     """Draw a seed for the estimator from the random state when its own `random_state` is `None`.
 
     Args:

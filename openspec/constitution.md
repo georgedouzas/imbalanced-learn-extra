@@ -229,7 +229,7 @@ to fill in as the project takes shape.
   reason, and MUST declare `_parameter_constraints` for all of its parameters. The package MUST import only public
   names of both libraries, except `sklearn.base._fit_context` and the constraint classes of
   `sklearn.utils._param_validation`, which the contract itself requires.
-- Language: Python >=3.11, <3.16.
+- Language: Python >=3.12, <3.16.
 - Build and tooling: PDM with SCM-derived versioning and a `src`
   layout. The `nox` sessions are `formatting`, `checks`, `tests`, `docs`, `changelog`, and `release`. The gate covers
   `ruff`, `mypy`, `bandit`, `pip-audit`, `deptry`, `pydoclint`, and `interrogate`, with `pytest` under branch coverage

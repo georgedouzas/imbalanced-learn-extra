@@ -15,7 +15,7 @@ project_layout: library
 publish_pypi: true
 python_package_distribution_name: imbalanced-learn-extra
 python_package_import_name: imblearn_extra
-python_versions: '>=3.11, <3.16'
+python_versions: '>=3.12, <3.16'
 repository_name: imbalanced-learn-extra
 repository_namespace: georgedouzas
 spec_tool: openspec

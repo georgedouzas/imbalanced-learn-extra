@@ -4,31 +4,29 @@
 # License: MIT
 
 from collections.abc import Callable, Mapping, Sequence
-from typing import Any, Protocol, Self, TypeAlias, TypeVar
+from typing import Any, Protocol, Self
 
 import numpy as np
 import numpy.typing as npt
 from scipy import sparse
-from sklearn.base import BaseEstimator
 
-FeatureLike: TypeAlias = npt.ArrayLike | sparse.spmatrix | sparse.sparray
-TargetLike: TypeAlias = npt.ArrayLike
-RandomStateLike: TypeAlias = np.random.RandomState | int | None
-Array: TypeAlias = npt.NDArray[Any]
-FeatureArray: TypeAlias = npt.NDArray[Any] | sparse.spmatrix | sparse.sparray
-BoolArray: TypeAlias = npt.NDArray[np.bool_]
-IntArray: TypeAlias = npt.NDArray[np.integer[Any]]
-FloatArray: TypeAlias = npt.NDArray[np.floating[Any]]
-ObjectArray: TypeAlias = npt.NDArray[np.object_]
-ClusterClassTuple: TypeAlias = tuple[int, int]
-IntraDistributionDict: TypeAlias = dict[ClusterClassTuple, float]
-InterDistributionDict: TypeAlias = dict[tuple[ClusterClassTuple, ClusterClassTuple], float]
-DensityDict: TypeAlias = dict[ClusterClassTuple, float]
-SamplingStrategyLike: TypeAlias = dict[int, int] | str | float | Callable[..., dict[int, int]]
-EstimatorT = TypeVar('EstimatorT', bound=BaseEstimator)
-LLMCallable: TypeAlias = Callable[[str, int], list[str]]
-EmbedderCallable: TypeAlias = Callable[[Sequence[str]], npt.ArrayLike]
-RelevanceCallable: TypeAlias = Callable[[FloatArray], npt.ArrayLike]
+type FeatureLike = npt.ArrayLike | sparse.spmatrix | sparse.sparray
+type TargetLike = npt.ArrayLike
+type RandomStateLike = np.random.RandomState | int | None
+type Array = npt.NDArray[Any]
+type FeatureArray = npt.NDArray[Any] | sparse.spmatrix | sparse.sparray
+type BoolArray = npt.NDArray[np.bool_]
+type IntArray = npt.NDArray[np.integer[Any]]
+type FloatArray = npt.NDArray[np.floating[Any]]
+type ObjectArray = npt.NDArray[np.object_]
+type ClusterClassTuple = tuple[int, int]
+type IntraDistributionDict = dict[ClusterClassTuple, float]
+type InterDistributionDict = dict[tuple[ClusterClassTuple, ClusterClassTuple], float]
+type DensityDict = dict[ClusterClassTuple, float]
+type SamplingStrategyLike = dict[int, int] | str | float | Callable[..., dict[int, int]]
+type LLMCallable = Callable[[str, int], list[str]]
+type EmbedderCallable = Callable[[Sequence[str]], npt.ArrayLike]
+type RelevanceCallable = Callable[[FloatArray], npt.ArrayLike]
 
 
 class GenerativeModelProtocol(Protocol):

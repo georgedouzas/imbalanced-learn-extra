@@ -36,7 +36,7 @@ from ..._types import (
     SamplingStrategy,
     TargetLike,
 )
-from ...utils import SEED_BOUND, seed_unseeded, stack_samples
+from ...utils import SEED_BOUND, seed_estimator, stack_samples
 
 CLUSTERER_SIZES = [
     Interval(Integral, 1, None, closed='left'),
@@ -423,7 +423,7 @@ class BaseClusterOverSampler(BaseOverSampler, metaclass=ABCMeta):
         # Seed the inner estimators that have no seed of their own
         for estimator in (self.oversampler_, self.clusterer_):
             if estimator is not None:
-                seed_unseeded(estimator, self.random_state_)
+                seed_estimator(estimator, self.random_state_)
 
         return self
 

@@ -14,7 +14,7 @@ from sklearn.utils import check_random_state
 from sklearn.utils._param_validation import HasMethods
 
 from ...._types import Array, Embedder, FloatArray, ObjectArray, RandomStateLike, TargetLike
-from ....utils import seed_unseeded
+from ....utils import seed_estimator
 from ._base import BaseTextOverSampler, check_texts, embed
 
 
@@ -108,7 +108,7 @@ class EmbeddingOverSampler(BaseTextOverSampler):
         counts = {label: int(np.sum(y == label)) for label in np.unique(y)}
         strategy = {label: counts[label] + n_samples for label, n_samples in self.sampling_strategy_.items()}
         oversampler = SMOTE() if self.oversampler is None else clone(self.oversampler)
-        oversampler = seed_unseeded(oversampler, random_state).set_params(sampling_strategy=strategy)
+        oversampler = seed_estimator(oversampler, random_state).set_params(sampling_strategy=strategy)
         self.oversampler_ = oversampler
         X_resampled, y_resampled = oversampler.fit_resample(embeddings, y)
         return np.asarray(X_resampled, dtype=float), np.asarray(y_resampled)

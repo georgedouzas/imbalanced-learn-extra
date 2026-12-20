@@ -18,7 +18,7 @@ from sklearn.utils._param_validation import HasMethods, Interval
 
 from ...._types import Array, BoolArray, FeatureArray, FloatArray, Generator, IntArray, RandomStateLike
 from ....errors import InvalidOutputError
-from ....utils import DANGER_SHARE, is_conditional, seed_unseeded, share_of_other_classes, stack_samples, to_dense
+from ....utils import DANGER_SHARE, get_share, is_conditional, seed_estimator, stack_samples, to_dense
 from .._base import BaseIterativeOverSampler
 from ._generators import AdversarialRandomForest
 
@@ -147,7 +147,7 @@ class GenerativeOverSampler(BaseIterativeOverSampler):
         if not self.overlap_class:
             return np.zeros(y.size, dtype=bool)
         self.nn_k_ = check_neighbors_object('k_neighbors', self.k_neighbors, additional_neighbor=1)
-        share = share_of_other_classes(self.nn_k_, X, y, np.arange(y.size))
+        share = get_share(self.nn_k_, X, y, np.arange(y.size))
         return (share >= DANGER_SHARE) & (share < 1)
 
     def _fit_generators(
@@ -172,7 +172,7 @@ class GenerativeOverSampler(BaseIterativeOverSampler):
                     stacklevel=3,
                 )
         if is_conditional(generator):
-            fitted = seed_unseeded(clone(generator), random_state)
+            fitted = seed_estimator(clone(generator), random_state)
             fitted.fit(X, np.where(overlap, codes.max() + 1, codes))
             self.generators_ = dict.fromkeys(oversampled, fitted)
             return
@@ -185,7 +185,7 @@ class GenerativeOverSampler(BaseIterativeOverSampler):
                     stacklevel=3,
                 )
                 rows = y == label
-            self.generators_[label] = seed_unseeded(clone(generator), random_state).fit(X[rows])
+            self.generators_[label] = seed_estimator(clone(generator), random_state).fit(X[rows])
 
     def _draw(self: Self, label: object, code: int, n_samples: int, n_features: int) -> FloatArray:
         """Return the samples the generator of the class draws, after checking their shape."""

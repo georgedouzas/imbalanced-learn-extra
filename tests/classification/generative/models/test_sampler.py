@@ -155,7 +155,7 @@ def test_conditional_generator():
 
 
 def test_overlap_class_unconditional():
-    """Test that the generator of the minority class is fitted outside the overlap and that no overlap label returns."""
+    """Test that the generator of the minority class is fitted outside the overlap."""
     sampler = GenerativeOverSampler(GaussianGenerator(), overlap_class=True, random_state=RANDOM_STATE)
     X_res, y_res = sampler.fit_resample(X_OVERLAP, Y_OVERLAP)
     assert sampler.overlap_indices_.size > 0

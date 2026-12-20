@@ -415,7 +415,7 @@ def test_no_scores_without_validation():
 
 
 def test_optimizer_steps_and_best_prompt():
-    """Test that the optimizer rewrites the best prompt for at most `n_iterations` rounds, discarding malformed ones."""
+    """Test that the optimizer rewrites the best prompt for at most `n_iterations` rounds."""
     optimizer = SequenceOptimizer(['no field', ALT_TEMPLATE, ALT_TEMPLATE])
     sampler = LLMTabularOverSampler(
         FixedLLM('nonsense'),

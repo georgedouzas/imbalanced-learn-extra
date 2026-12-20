@@ -13,7 +13,7 @@ from sklearn.neighbors import NearestNeighbors
 from sklearn.utils._param_validation import HasMethods, Interval
 
 from ..._types import Array, FeatureArray, FloatArray, IntArray, RandomStateLike
-from ...utils import DANGER_SHARE, share_of_other_classes
+from ...utils import DANGER_SHARE, get_share
 from ._base import BaseSimplicialSMOTE
 
 NEIGHBORS_CONSTRAINT = [Interval(Integral, 1, None, closed='left'), HasMethods(['kneighbors', 'kneighbors_graph'])]
@@ -187,7 +187,7 @@ class SimplicialBorderlineSMOTE(BaseSimplicialSMOTE):
     ) -> tuple[list[tuple[int, ...]], FloatArray | None]:
         """Return the simplices with a vertex in danger, equally likely."""
         self.nn_m_ = check_neighbors_object('m_neighbors', self.m_neighbors, additional_neighbor=1)
-        other = share_of_other_classes(self.nn_m_, X, y, class_indices)
+        other = get_share(self.nn_m_, X, y, class_indices)
         in_danger = (other >= DANGER_SHARE) & (other < 1)
         self.in_danger_[class_label] = class_indices[in_danger]
         return [simplex for simplex in simplices if in_danger[list(simplex)].any()], None
@@ -281,7 +281,7 @@ class SimplicialADASYN(BaseSimplicialSMOTE):
     ) -> tuple[list[tuple[int, ...]], FloatArray | None]:
         """Return every simplex, with probability proportional to the mean difficulty of its vertices."""
         self.nn_ = check_neighbors_object('n_neighbors', self.n_neighbors, additional_neighbor=1)
-        difficulty = share_of_other_classes(self.nn_, X, y, class_indices)
+        difficulty = get_share(self.nn_, X, y, class_indices)
         self.difficulty_[class_label] = difficulty
         if not difficulty.any():
             error_msg = 'No neighbor of the samples of the class belongs to another class, so no sample is difficult.'

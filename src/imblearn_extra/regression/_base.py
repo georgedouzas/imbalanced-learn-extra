@@ -16,7 +16,7 @@ from sklearn.utils._param_validation import HasMethods
 from sklearn.utils.validation import _num_samples, check_array, check_is_fitted
 
 from .._types import Array, FeatureLike, FloatArray, IntArray, RandomStateLike, SamplingStrategy, TargetLike
-from ..utils import seed_unseeded
+from ..utils import seed_estimator
 
 MAX_LABEL_VALUES = 2
 
@@ -146,7 +146,7 @@ class BaseRegressionOverSampler(BaseOverSampler, metaclass=ABCMeta):
         self.sampling_strategy_ = self._bin_sampling_strategy(bins)
         counts = np.bincount(bins)
         targets = {label: int(counts[label]) + n_samples for label, n_samples in self.sampling_strategy_.items()}
-        self.oversampler_ = seed_unseeded(clone(self.oversampler), check_random_state(self.random_state))
+        self.oversampler_ = seed_estimator(clone(self.oversampler), check_random_state(self.random_state))
         self.oversampler_.set_params(sampling_strategy=targets)
         X_resampled, bins_resampled = self.oversampler_.fit_resample(X, bins)
         new = np.arange(bins.size, _num_samples(X_resampled))
@@ -160,7 +160,7 @@ class BaseRegressionOverSampler(BaseOverSampler, metaclass=ABCMeta):
         y_array = np.asarray(y)
         if y_array.dtype.kind == 'f' and y_array.ndim == 1 and np.unique(y_array).size > MAX_LABEL_VALUES:
             return self._resample_continuous(X, check_array(y_array, ensure_2d=False, input_name='y'))
-        self.oversampler_ = seed_unseeded(clone(self.oversampler), check_random_state(self.random_state))
+        self.oversampler_ = seed_estimator(clone(self.oversampler), check_random_state(self.random_state))
         if self.sampling_strategy is not None:
             self.oversampler_.set_params(sampling_strategy=self.sampling_strategy)
         X_resampled, y_resampled = self.oversampler_.fit_resample(X, y)

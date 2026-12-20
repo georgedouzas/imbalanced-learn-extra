@@ -37,7 +37,7 @@ def is_conditional(generator: object) -> bool:
     return 'y' in inspect.signature(generator.sample).parameters  # type: ignore[attr-defined]
 
 
-def seed_unseeded(estimator: EstimatorT, random_state: np.random.RandomState) -> EstimatorT:
+def seed_estimator(estimator: EstimatorT, random_state: np.random.RandomState) -> EstimatorT:
     """Draw a seed for the estimator from the random state when its own `random_state` is `None`.
 
     Args:
@@ -53,8 +53,8 @@ def seed_unseeded(estimator: EstimatorT, random_state: np.random.RandomState) ->
     Examples:
         >>> import numpy as np
         >>> from imblearn.over_sampling import SMOTE
-        >>> from imblearn_extra.utils import seed_unseeded
-        >>> seed_unseeded(SMOTE(random_state=3), np.random.RandomState(0)).random_state
+        >>> from imblearn_extra.utils import seed_estimator
+        >>> seed_estimator(SMOTE(random_state=3), np.random.RandomState(0)).random_state
         3
     """
     if estimator.get_params(deep=False).get('random_state', 0) is None:
@@ -62,11 +62,8 @@ def seed_unseeded(estimator: EstimatorT, random_state: np.random.RandomState) ->
     return estimator
 
 
-def share_of_other_classes(nn: NearestNeighbors, X: FeatureArray, y: Array, indices: IntArray) -> FloatArray:
+def get_share(nn: NearestNeighbors, X: FeatureArray, y: Array, indices: IntArray) -> FloatArray:
     """Return the share of the nearest neighbors of each selected sample that belong to another class.
-
-    The neighbors are searched among all samples, and the sample itself is not counted as its own neighbor. A sample
-    is in danger, as in Borderline-SMOTE, when the share is at least `DANGER_SHARE` and below one.
 
     Args:
         nn:
@@ -87,9 +84,9 @@ def share_of_other_classes(nn: NearestNeighbors, X: FeatureArray, y: Array, indi
     Examples:
         >>> import numpy as np
         >>> from sklearn.neighbors import NearestNeighbors
-        >>> from imblearn_extra.utils import share_of_other_classes
+        >>> from imblearn_extra.utils import get_share
         >>> X, y = np.array([[0.0], [1.0], [1.5], [9.0]]), np.array([0, 0, 1, 1])
-        >>> share_of_other_classes(NearestNeighbors(n_neighbors=3), X, y, np.array([0, 2])).tolist()
+        >>> get_share(NearestNeighbors(n_neighbors=3), X, y, np.array([0, 2])).tolist()
         [0.5, 1.0]
     """
     neighbors = nn.fit(X).kneighbors(_safe_indexing(X, indices), return_distance=False)[:, 1:]
@@ -118,7 +115,8 @@ def stack_samples(X: FeatureArray, blocks: list[FeatureArray]) -> FeatureArray:
     """
     if isinstance(X, np.ndarray):
         return np.vstack([X, *blocks])
-    return type(X)(sparse.vstack([X, *(sparse.csr_array(block) for block in blocks)], format=X.format))
+    to_sparse = sparse.csr_matrix if isinstance(X, sparse.spmatrix) else sparse.csr_array
+    return sparse.vstack([X, *(to_sparse(block) for block in blocks)], format=X.format)
 
 
 def to_dense(X: FeatureArray) -> Array:

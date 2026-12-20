@@ -15,7 +15,7 @@ from sklearn.utils._param_validation import HasMethods, Interval
 
 from ...._types import Array, Embedder, FeatureArray, FloatArray, ObjectArray, RandomStateLike
 from ....errors import CallBudgetExhaustedError
-from ....utils import is_conditional, seed_unseeded
+from ....utils import is_conditional, seed_estimator
 from .._base import BaseIterativeOverSampler
 from ..llm import check_strings
 from ._base import BaseFilter, BaseTextOverSampler, embed
@@ -265,11 +265,11 @@ class TextOverSampler(BaseTextOverSampler, BaseIterativeOverSampler):
         for indices in self.validation_indices_.values():
             seen[indices] = False
         if is_conditional(self.generator):
-            return dict.fromkeys(labels, seed_unseeded(clone(self.generator), random_state).fit(X[seen], y[seen]))
+            return dict.fromkeys(labels, seed_estimator(clone(self.generator), random_state).fit(X[seen], y[seen]))
         generators = {}
         for label in labels:
             rows = seen & (y == label)
-            generators[label] = seed_unseeded(clone(self.generator), random_state).fit(X[rows], y[rows])
+            generators[label] = seed_estimator(clone(self.generator), random_state).fit(X[rows], y[rows])
         return generators
 
     def _fit_resample(self: Self, X: ObjectArray, y: Array) -> tuple[ObjectArray, Array]:

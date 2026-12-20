@@ -74,6 +74,9 @@ conventions are the taste it cannot check.
   Where that order and dependency order disagree, dependency order MUST win.
 - A module constant MUST be `UPPER_CASE`, MUST live in the constants block near the top of the module, and MUST NOT
   carry a leading underscore, whatever its reach.
+- A shared type MUST be named by its kind: an input accepted before validation ends in `Like`, a validated array in
+  `Array`, or in its dtype and `Array` for a single dtype, a type variable in `T`, a callable alias in `Callable`, a
+  dict alias in `Dict`, a tuple alias in `Tuple`, and a protocol in `Protocol`.
 - A base class MUST NOT carry a leading underscore, and MUST be kept out of the surface by not being re-exported,
   never by its name. A base a client is expected to subclass MUST be re-exported.
 - Logic that two classes share MUST sit in a base class or a mixin. A concrete class MUST NOT inherit from another
@@ -245,4 +248,4 @@ to fill in as the project takes shape.
   other base lives in its family, and `regression/_base.py` holds the bases of the relevances and the regression
   oversamplers.
 
-**Version**: 4.0.0 | **Ratified**: 2021-01-01 | **Last Amended**: 2026-12-17
+**Version**: 4.1.0 | **Ratified**: 2021-01-01 | **Last Amended**: 2026-12-17

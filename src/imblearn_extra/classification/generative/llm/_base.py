@@ -13,11 +13,11 @@ from sklearn.base import clone
 from sklearn.utils._param_validation import HasMethods, Interval
 from sklearn.utils.validation import check_memory
 
-from ...._types import LLM, PromptOptimizer
+from ...._types import LLMCallable, PromptOptimizerProtocol
 from ....errors import CallBudgetExhaustedError, InvalidOutputError, InvalidTemplateError
 
 
-def _call(llm: LLM, prompt: str, n_samples: int, request: int) -> list[str]:
+def _call(llm: LLMCallable, prompt: str, n_samples: int, request: int) -> list[str]:
     """Call the LLM and check its responses. The request number is part of the cache key only."""
     return check_strings(llm, llm(prompt, n_samples))
 
@@ -50,7 +50,7 @@ def check_strings(producer: object, values: object) -> list[str]:
 
 
 def ask_llm(
-    llm: LLM,
+    llm: LLMCallable,
     prompt: str,
     n_samples: int,
     request: int,
@@ -171,7 +171,7 @@ class LLMMixin:
         'max_calls': [Interval(Integral, 1, None, closed='left'), None],
         'memory': [None, str, HasMethods(['cache'])],
     }
-    llm: LLM
+    llm: LLMCallable
     template: str | None
     max_calls: int | None
     memory: str | Memory | None
@@ -210,8 +210,8 @@ class PromptOptimizationMixin(LLMMixin):
         'prompt_optimizer': [HasMethods(['step']), None],
         'n_iterations': [Interval(Integral, 0, None, closed='left')],
     }
-    prompt_optimizer: PromptOptimizer | None
-    prompt_optimizer_: PromptOptimizer | None
+    prompt_optimizer: PromptOptimizerProtocol | None
+    prompt_optimizer_: PromptOptimizerProtocol | None
     n_iterations: int
     prompt_: str
     history_: list[dict[str, Any]]

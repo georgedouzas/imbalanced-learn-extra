@@ -12,7 +12,7 @@ from joblib import Memory
 from sklearn.utils._param_validation import Interval
 from sklearn.utils.validation import check_is_fitted
 
-from ...._types import LLM, Array, PromptOptimizer, RandomStateLike
+from ...._types import Array, LLMCallable, PromptOptimizerProtocol, RandomStateLike
 from ..llm import PromptOptimizationMixin
 from ._base import BaseTextGenerator
 
@@ -119,13 +119,13 @@ class PromptGenerator(PromptOptimizationMixin, BaseTextGenerator):
 
     def __init__(
         self: Self,
-        llm: LLM,
+        llm: LLMCallable,
         template: str | None = None,
         n_seed_examples: int = 5,
         batch_size: int = 10,
         max_calls: int | None = None,
         memory: str | Memory | None = None,
-        prompt_optimizer: PromptOptimizer | None = None,
+        prompt_optimizer: PromptOptimizerProtocol | None = None,
         n_iterations: int = 3,
         random_state: RandomStateLike = None,
     ) -> None:

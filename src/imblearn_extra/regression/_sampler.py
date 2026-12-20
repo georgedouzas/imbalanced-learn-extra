@@ -15,7 +15,7 @@ from sklearn.utils import _safe_indexing
 from sklearn.utils._param_validation import HasMethods, Interval, StrOptions
 from sklearn.utils.validation import check_is_fitted
 
-from .._types import FeatureLike, FloatArray, IntArray, RandomStateLike, Relevance, SamplingStrategy
+from .._types import FeatureLike, FloatArray, IntArray, RandomStateLike, RelevanceCallable, SamplingStrategyLike
 from ._base import BaseRegressionOverSampler, BaseRelevance
 
 
@@ -223,8 +223,8 @@ class RegressionOverSampler(BaseRegressionOverSampler):
     def __init__(
         self: Self,
         oversampler: BaseOverSampler,
-        sampling_strategy: SamplingStrategy | None = None,
-        relevance: BaseEstimator | Relevance | None = None,
+        sampling_strategy: SamplingStrategyLike | None = None,
+        relevance: BaseEstimator | RelevanceCallable | None = None,
         extremes: str = 'both',
         relevance_threshold: float = 0.8,
         regressor: BaseEstimator | None = None,

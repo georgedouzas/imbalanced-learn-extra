@@ -20,18 +20,18 @@ BoolArray: TypeAlias = npt.NDArray[np.bool_]
 IntArray: TypeAlias = npt.NDArray[np.integer[Any]]
 FloatArray: TypeAlias = npt.NDArray[np.floating[Any]]
 ObjectArray: TypeAlias = npt.NDArray[np.object_]
-ClusterClass: TypeAlias = tuple[int, int]
-IntraDistribution: TypeAlias = dict[ClusterClass, float]
-InterDistribution: TypeAlias = dict[tuple[ClusterClass, ClusterClass], float]
-Density: TypeAlias = dict[ClusterClass, float]
-SamplingStrategy: TypeAlias = dict[int, int] | str | float | Callable[..., dict[int, int]]
+ClusterClassTuple: TypeAlias = tuple[int, int]
+IntraDistributionDict: TypeAlias = dict[ClusterClassTuple, float]
+InterDistributionDict: TypeAlias = dict[tuple[ClusterClassTuple, ClusterClassTuple], float]
+DensityDict: TypeAlias = dict[ClusterClassTuple, float]
+SamplingStrategyLike: TypeAlias = dict[int, int] | str | float | Callable[..., dict[int, int]]
 EstimatorT = TypeVar('EstimatorT', bound=BaseEstimator)
-LLM: TypeAlias = Callable[[str, int], list[str]]
-Embedder: TypeAlias = Callable[[Sequence[str]], npt.ArrayLike]
-Relevance: TypeAlias = Callable[[FloatArray], npt.ArrayLike]
+LLMCallable: TypeAlias = Callable[[str, int], list[str]]
+EmbedderCallable: TypeAlias = Callable[[Sequence[str]], npt.ArrayLike]
+RelevanceCallable: TypeAlias = Callable[[FloatArray], npt.ArrayLike]
 
 
-class GenerativeModel(Protocol):
+class GenerativeModelProtocol(Protocol):
     """A generative model, whose `sample` also takes the class when the model is conditional."""
 
     # `sample(n_samples)` or `sample(n_samples, y)`, so its signature is left open.
@@ -41,14 +41,14 @@ class GenerativeModel(Protocol):
         """Fit the model on the samples, and on their classes when it is conditional."""
 
 
-class PromptOptimizer(Protocol):
+class PromptOptimizerProtocol(Protocol):
     """A prompt optimizer, whose `step` rewrites a prompt from the feedback of a round."""
 
     def step(self, prompt: str, feedback: Mapping[str, Any], /) -> str:
         """Return the rewritten prompt."""
 
 
-class Decoder(Protocol):
+class DecoderProtocol(Protocol):
     """A decoder of synthetic embeddings, whose `decode` writes a text from the texts of its parents."""
 
     def decode(self, parents: Sequence[str], weights: Sequence[float], /) -> str:

@@ -26,14 +26,14 @@ from sklearn.utils.validation import validate_data
 
 from ..._types import (
     Array,
-    ClusterClass,
+    ClusterClassTuple,
     FeatureArray,
     FeatureLike,
     IntArray,
-    InterDistribution,
-    IntraDistribution,
+    InterDistributionDict,
+    IntraDistributionDict,
     RandomStateLike,
-    SamplingStrategy,
+    SamplingStrategyLike,
     TargetLike,
 )
 from ...utils import SEED_BOUND, seed_estimator, stack_samples
@@ -57,13 +57,13 @@ def _apportion(total: int, weights: list[float]) -> list[int]:
 
 
 def _apportion_samples(
-    intra_distribution: IntraDistribution,
-    inter_distribution: InterDistribution,
+    intra_distribution: IntraDistributionDict,
+    inter_distribution: InterDistributionDict,
     sampling_strategy: OrderedDict[int, int],
-) -> tuple[dict[ClusterClass, int], dict[tuple[ClusterClass, ClusterClass], int]]:
+) -> tuple[dict[ClusterClassTuple, int], dict[tuple[ClusterClassTuple, ClusterClassTuple], int]]:
     """Split the samples of each class of the sampling strategy across clusters and cluster pairs."""
-    intra_counts: dict[ClusterClass, int] = {}
-    inter_counts: dict[tuple[ClusterClass, ClusterClass], int] = {}
+    intra_counts: dict[ClusterClassTuple, int] = {}
+    inter_counts: dict[tuple[ClusterClassTuple, ClusterClassTuple], int] = {}
     for class_label, n_samples in sampling_strategy.items():
         intra_keys = [multi_label for multi_label in intra_distribution if multi_label[1] == class_label]
         inter_keys = [multi_labels for multi_labels in inter_distribution if multi_labels[0][1] == class_label]
@@ -142,7 +142,7 @@ def extract_intra_data(
     X: FeatureArray,
     y: Array,
     cluster_labels: IntArray,
-    intra_counts: dict[ClusterClass, int],
+    intra_counts: dict[ClusterClassTuple, int],
 ) -> list[tuple[dict[int, int], FeatureArray, Array]]:
     """Extract data for each filtered cluster.
 
@@ -174,7 +174,7 @@ def extract_inter_data(
     X: FeatureArray,
     y: Array,
     cluster_labels: IntArray,
-    inter_counts: dict[tuple[ClusterClass, ClusterClass], int],
+    inter_counts: dict[tuple[ClusterClassTuple, ClusterClassTuple], int],
     random_state: np.random.RandomState,
 ) -> list[tuple[dict[int, int], FeatureArray, Array]]:
     """Extract data between filtered clusters.
@@ -292,7 +292,7 @@ class BaseClusterOverSampler(BaseOverSampler, metaclass=ABCMeta):
     @abstractmethod
     def __init__(
         self: Self,
-        sampling_strategy: SamplingStrategy | None,
+        sampling_strategy: SamplingStrategyLike | None,
         random_state: RandomStateLike,
         raise_error: bool,
         n_jobs: int | None,
@@ -380,7 +380,7 @@ class BaseClusterOverSampler(BaseOverSampler, metaclass=ABCMeta):
         self: Self,
         X: FeatureArray,
         y: Array,
-        intra_counts: dict[ClusterClass, int],
+        intra_counts: dict[ClusterClassTuple, int],
         random_state: np.random.RandomState,
     ) -> tuple[FeatureArray, Array] | None:
         """Generate the samples inside clusters."""
@@ -391,7 +391,7 @@ class BaseClusterOverSampler(BaseOverSampler, metaclass=ABCMeta):
         self: Self,
         X: FeatureArray,
         y: Array,
-        inter_counts: dict[tuple[ClusterClass, ClusterClass], int],
+        inter_counts: dict[tuple[ClusterClassTuple, ClusterClassTuple], int],
         random_state: np.random.RandomState,
     ) -> tuple[FeatureArray, Array] | None:
         """Generate the samples between neighboring clusters."""
@@ -659,12 +659,12 @@ class BaseDistributor(BaseEstimator):
         # Set default attributes
         self.labels_ = np.repeat(0, X_array.shape[0]) if labels is None else check_array(labels, ensure_2d=False)
         self.neighbors_ = np.empty((0, 2), dtype=int) if neighbors is None else check_array(neighbors, ensure_2d=False)
-        self.intra_distribution_: IntraDistribution = {
+        self.intra_distribution_: IntraDistributionDict = {
             (0, class_label): 1.0
             for class_label in np.unique(y_array)
             if class_label not in self.majority_class_labels_
         }
-        self.inter_distribution_: InterDistribution = {}
+        self.inter_distribution_: InterDistributionDict = {}
 
         # Fit distributor
         self._fit(X_array, y_array, labels, neighbors)
@@ -691,7 +691,7 @@ class BaseClusterSMOTE(BaseClusterOverSampler):
     @abstractmethod
     def __init__(
         self: Self,
-        sampling_strategy: SamplingStrategy,
+        sampling_strategy: SamplingStrategyLike,
         random_state: RandomStateLike,
         k_neighbors: NearestNeighbors | int,
         raise_error: bool,

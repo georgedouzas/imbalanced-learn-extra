@@ -10,7 +10,7 @@ from typing import Any, ClassVar, Self
 from sklearn.base import BaseEstimator
 from sklearn.utils._param_validation import Interval
 
-from ...._types import LLM
+from ...._types import LLMCallable
 from ._base import check_strings, template_fields
 
 GRADIENT_PROMPT = """You are improving a prompt that asks a language model to write new examples of a class, which are \
@@ -102,7 +102,7 @@ class TextualGradientOptimizer(BaseEstimator):
         'n_examples': [Interval(Integral, 0, None, closed='left')],
     }
 
-    def __init__(self: Self, llm: LLM, n_examples: int = 5) -> None:
+    def __init__(self: Self, llm: LLMCallable, n_examples: int = 5) -> None:
         self.llm = llm
         self.n_examples = n_examples
 

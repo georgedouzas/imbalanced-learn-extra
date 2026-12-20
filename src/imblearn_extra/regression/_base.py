@@ -15,7 +15,7 @@ from sklearn.utils import Tags, _safe_indexing, check_consistent_length, check_r
 from sklearn.utils._param_validation import HasMethods
 from sklearn.utils.validation import _num_samples, check_array, check_is_fitted
 
-from .._types import Array, FeatureLike, FloatArray, IntArray, RandomStateLike, SamplingStrategy, TargetLike
+from .._types import Array, FeatureLike, FloatArray, IntArray, RandomStateLike, SamplingStrategyLike, TargetLike
 from ..utils import seed_estimator
 
 MAX_LABEL_VALUES = 2
@@ -100,7 +100,7 @@ class BaseRegressionOverSampler(BaseOverSampler, metaclass=ABCMeta):
     def __init__(
         self: Self,
         oversampler: BaseOverSampler,
-        sampling_strategy: SamplingStrategy | None,
+        sampling_strategy: SamplingStrategyLike | None,
         random_state: RandomStateLike,
     ) -> None:
         super().__init__(sampling_strategy=sampling_strategy)

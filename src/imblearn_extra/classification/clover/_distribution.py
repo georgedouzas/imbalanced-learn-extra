@@ -18,7 +18,7 @@ from sklearn.utils._param_validation import Interval, StrOptions
 
 from ..._types import (
     Array,
-    ClusterClass,
+    ClusterClassTuple,
     FeatureArray,
     IntArray,
 )
@@ -258,7 +258,7 @@ class DensityDistributor(BaseDistributor):
             }
         return self
 
-    def _filtered_neighbors(self: Self) -> list[tuple[ClusterClass, ClusterClass]]:
+    def _filtered_neighbors(self: Self) -> list[tuple[ClusterClassTuple, ClusterClassTuple]]:
         """Return the neighboring cluster pairs that are filtered for a common class."""
         class_labels = {class_label for _, class_label in self.filtered_clusters_}
         return [

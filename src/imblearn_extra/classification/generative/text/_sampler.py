@@ -13,7 +13,7 @@ from sklearn.base import BaseEstimator, clone
 from sklearn.utils import check_random_state
 from sklearn.utils._param_validation import HasMethods, Interval
 
-from ...._types import Array, Embedder, FeatureArray, FloatArray, ObjectArray, RandomStateLike
+from ...._types import Array, EmbedderCallable, FeatureArray, FloatArray, ObjectArray, RandomStateLike
 from ....errors import CallBudgetExhaustedError
 from ....utils import is_conditional, seed_estimator
 from .._base import BaseIterativeOverSampler
@@ -134,7 +134,7 @@ class TextOverSampler(BaseTextOverSampler, BaseIterativeOverSampler):
     def __init__(
         self: Self,
         generator: BaseEstimator,
-        embedder: Embedder,
+        embedder: EmbedderCallable,
         filters: list[BaseFilter] | None = None,
         sampling_strategy: dict[int, int] | str | float = 'auto',
         max_rounds: int = 10,

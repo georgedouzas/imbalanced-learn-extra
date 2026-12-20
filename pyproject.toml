@@ -179,7 +179,7 @@ ignore_names = [
     "fit_predict",
     "fit_distribute",
     "unique_cluster_labels_",
-    "Density",
+    "DensityDict",
     # scikit-learn tags read by its estimator checks.
     "two_d_array",
     "dataframe",

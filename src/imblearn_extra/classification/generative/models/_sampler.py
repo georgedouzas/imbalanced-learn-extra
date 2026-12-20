@@ -16,7 +16,7 @@ from sklearn.neighbors import NearestNeighbors
 from sklearn.utils import Tags, check_random_state
 from sklearn.utils._param_validation import HasMethods, Interval
 
-from ...._types import Array, BoolArray, FeatureArray, FloatArray, Generator, IntArray, RandomStateLike
+from ...._types import Array, BoolArray, FeatureArray, FloatArray, GenerativeModel, IntArray, RandomStateLike
 from ....errors import InvalidOutputError
 from ....utils import DANGER_SHARE, get_share, is_conditional, seed_estimator, stack_samples, to_dense
 from .._base import BaseIterativeOverSampler
@@ -122,7 +122,7 @@ class GenerativeOverSampler(BaseIterativeOverSampler):
 
     def __init__(
         self: Self,
-        generator: Generator | None = None,
+        generator: GenerativeModel | None = None,
         sampling_strategy: dict[int, int] | str | float | Callable[..., dict[int, int]] = 'auto',
         overlap_class: bool = False,
         k_neighbors: int | NearestNeighbors = 5,
@@ -160,7 +160,7 @@ class GenerativeOverSampler(BaseIterativeOverSampler):
     ) -> None:
         """Fit the generator once with the encoded classes, or a clone per class to oversample."""
         generator = AdversarialRandomForest() if self.generator is None else self.generator
-        self.generators_: dict[object, Generator] = {}
+        self.generators_: dict[object, GenerativeModel] = {}
         oversampled = [label for label, n_samples in self.sampling_strategy_.items() if n_samples > 0]
         for label in oversampled:
             n_fit = int(np.sum((y == label) & ~overlap))

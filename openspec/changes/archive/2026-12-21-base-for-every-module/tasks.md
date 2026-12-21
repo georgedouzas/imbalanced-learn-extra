@@ -25,5 +25,5 @@
 
 ## 4. Verification
 
-- [ ] 4.1 Run the linters, the doctests, the docs build, and the suite on Python 3.12, Python 3.14, and the lowest
+- [x] 4.1 Run the linters, the doctests, the docs build, and the suite on Python 3.12, Python 3.14, and the lowest
   supported versions

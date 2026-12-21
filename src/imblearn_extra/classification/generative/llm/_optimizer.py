@@ -7,11 +7,12 @@ from collections.abc import Mapping
 from numbers import Integral
 from typing import Any, ClassVar, Self
 
+from joblib import Memory
 from sklearn.base import BaseEstimator
 from sklearn.utils._param_validation import Interval
 
 from ...._types import LLMCallable
-from ._base import check_strings, template_fields
+from ._base import LLMMixin, template_fields
 
 GRADIENT_PROMPT = """You are improving a prompt that asks a language model to write new examples of a class, which are \
 added to the training data of a classifier.
@@ -61,7 +62,7 @@ def _format_feedback(feedback: Mapping[str, Any], n_examples: int = 5) -> str:
     return '\n'.join(lines)
 
 
-class TextualGradientOptimizer(BaseEstimator):
+class TextualGradientOptimizer(LLMMixin, BaseEstimator):
     """Textual gradient optimizer, which rewrites a prompt from a critique of its feedback.
 
     It implements the textual gradient descent of TextGrad (Yuksekgonul et al., Nature 2025) on a caller-supplied
@@ -80,9 +81,21 @@ class TextualGradientOptimizer(BaseEstimator):
         n_examples:
             The largest number of misclassified and of rejected examples written in the feedback.
 
+        max_calls:
+            The largest number of LLM calls, two per step. If `None`, there is no limit. When it is spent, `step`
+            raises `CallBudgetExhaustedError`, and the generator or sampler that steps the optimizer keeps its best
+            prompt so far. They step a clone of the optimizer, so the limit applies to each of their fits.
+
+        memory:
+            Used to cache the LLM responses, as in scikit-learn's `Pipeline`. By default, no caching is performed. If
+            a string is given, it is the path to the caching directory. Responses read from the cache cost no call.
+
     Attributes:
         critiques_ (list[str]):
             The critique of every step.
+
+        n_calls_ (int):
+            The number of LLM calls made so far.
 
     Examples:
         >>> from imblearn_extra.classification.generative.llm import TextualGradientOptimizer
@@ -98,17 +111,25 @@ class TextualGradientOptimizer(BaseEstimator):
     """
 
     _parameter_constraints: ClassVar[dict[str, list[object]]] = {
-        'llm': [callable],
+        **LLMMixin._parameter_constraints,
         'n_examples': [Interval(Integral, 0, None, closed='left')],
     }
 
-    def __init__(self: Self, llm: LLMCallable, n_examples: int = 5) -> None:
+    def __init__(
+        self: Self,
+        llm: LLMCallable,
+        n_examples: int = 5,
+        max_calls: int | None = None,
+        memory: str | Memory | None = None,
+    ) -> None:
         self.llm = llm
         self.n_examples = n_examples
+        self.max_calls = max_calls
+        self.memory = memory
 
-    def _ask(self: Self, prompt: str) -> str:
+    def _answer(self: Self, prompt: str) -> str:
         """Return the first response of the LLM, or an empty string."""
-        responses = check_strings(self.llm, self.llm(prompt, 1))
+        responses = self._ask(prompt, 1)
         return responses[0].strip() if responses else ''
 
     def step(self: Self, prompt: str, feedback: Mapping[str, Any]) -> str:
@@ -130,14 +151,15 @@ class TextualGradientOptimizer(BaseEstimator):
         self._validate_params()
         if not hasattr(self, 'critiques_'):
             self.critiques_: list[str] = []
-        critique = self._ask(
+            self._start_calls()
+        critique = self._answer(
             GRADIENT_PROMPT.format(prompt=prompt, feedback=_format_feedback(feedback, self.n_examples)),
         )
         self.critiques_.append(critique)
         if not critique:
             return prompt
         placeholders = ', '.join(f'{{{field}}}' for field in template_fields(prompt))
-        new_prompt = self._ask(UPDATE_PROMPT.format(prompt=prompt, critique=critique, placeholders=placeholders))
+        new_prompt = self._answer(UPDATE_PROMPT.format(prompt=prompt, critique=critique, placeholders=placeholders))
         for tag in ('<PROMPT>', '</PROMPT>'):
             new_prompt = new_prompt.replace(tag, '')
         return new_prompt.strip() or prompt

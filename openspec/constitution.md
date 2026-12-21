@@ -83,9 +83,10 @@ conventions are the taste it cannot check.
   concrete class whose constructor parameters it lacks.
 - A base class or a mixin MUST live in a `_base` module, the one of the package that holds its subclasses, with the
   helpers it uses. Logic that another estimator of the same kind would repeat MUST go to the base class from the start.
-- Subpackages MUST be grouped by what they share, so a `_base` module beside subpackages MUST be used by every one of
-  them, and no other private module may sit beside them, except at the top level. A base that only some of them use MUST
-  live in the one it belongs to, and the others import it from its public surface.
+- Every module beside a `_base` module MUST define a class that inherits from one of its classes, and every subpackage
+  beside it MUST hold such a module. A `_base` module MUST hold one base class where one is enough. A base class that
+  would leave a module beside it without a base goes to the `_base` module of the package above. No other private
+  module may sit beside subpackages, except at the top level.
 - A small helper that several packages use MUST go to `utils` instead of a module of its own.
 - A module that only one sibling module uses MUST be merged into it, unless it holds several public components or the
   merged module would pass 800 lines.
@@ -244,8 +245,8 @@ to fill in as the project takes shape.
   `classification.generative.llm`, and `text` imports it from there.
 - Base classes: the base classes of the samplers and the generators are private to the package and are not re-exported,
   except the ones a client subclasses, such as `BaseFilter` and `BaseDistributor`. `classification/generative/_base.py`
-  holds the base of the samplers that ask for samples round after round, which every family of `generative` uses. Every
-  other base lives in its family, and `regression/_base.py` holds the bases of the relevances and the regression
-  oversamplers.
+  holds the base of the samplers that ask for samples round after round, which every family of `generative` uses, and
+  the base of the generative models. `classification/smote/_base.py` holds the loop over the classes that every variant
+  of SMOTE shares, and `regression/_base.py` the bases of the relevances and the regression oversamplers.
 
-**Version**: 4.1.0 | **Ratified**: 2021-01-01 | **Last Amended**: 2026-12-17
+**Version**: 4.2.0 | **Ratified**: 2021-01-01 | **Last Amended**: 2026-12-21

@@ -680,7 +680,8 @@ a new prompt. `TextualGradientOptimizer` implements the textual gradient descent
 of the template. The optimizer always rewrites the best-scoring prompt so far, for at most `n_iterations` rounds, and
 the best-scoring prompt writes the rounds after that. While steps remain, each round writes one batch, so that each
 prompt is scored on a round of its own. Every prompt and its score are in `history_`, and the chosen prompt in
-`prompt_`:
+`prompt_`. The optimizer has its own `max_calls` and `memory`, and when its calls are spent the best prompt so far
+writes the remaining rounds:
 
 ```python
 >>> from imblearn_extra.classification.generative.llm import TextualGradientOptimizer

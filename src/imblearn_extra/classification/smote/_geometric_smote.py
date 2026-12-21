@@ -10,7 +10,6 @@ from numbers import Integral, Real
 from typing import ClassVar, Self
 
 import numpy as np
-from imblearn.over_sampling.base import BaseOverSampler
 from imblearn.utils import Substitution, check_neighbors_object, check_target_type
 from numpy.linalg import norm
 from numpy.typing import ArrayLike
@@ -18,13 +17,14 @@ from scipy import sparse
 from sklearn.base import clone
 from sklearn.neighbors import NearestNeighbors
 from sklearn.preprocessing import OneHotEncoder
-from sklearn.utils import Tags, check_array, check_random_state
+from sklearn.utils import Tags, check_array
 from sklearn.utils._param_validation import HasMethods, Interval, StrOptions
 from sklearn.utils.sparsefuncs import mean_variance_axis
 from sklearn.utils.validation import validate_data
 
 from ..._types import Array, FeatureArray, FeatureLike, FloatArray, IntArray, RandomStateLike, TargetLike
-from ...utils import stack_samples, to_dense
+from ...utils import to_dense
+from ._base import BaseSMOTE
 
 SELECTION_STRATEGIES = ('combined', 'majority', 'minority')
 
@@ -133,8 +133,8 @@ def populate_categorical_features(
     return X_new
 
 
-@Substitution(sampling_strategy=BaseOverSampler._sampling_strategy_docstring)
-class GeometricSMOTE(BaseOverSampler):
+@Substitution(sampling_strategy=BaseSMOTE._sampling_strategy_docstring)
+class GeometricSMOTE(BaseSMOTE):
     """Class to to perform over-sampling using Geometric SMOTE.
 
     This algorithm is an implementation of Geometric SMOTE, a geometrically
@@ -277,7 +277,7 @@ class GeometricSMOTE(BaseOverSampler):
     """
 
     _parameter_constraints: ClassVar[dict[str, list[object]]] = {
-        **BaseOverSampler._parameter_constraints,
+        **BaseSMOTE._parameter_constraints,
         'k_neighbors': [Interval(Integral, 1, None, closed='left'), HasMethods(['kneighbors', 'kneighbors_graph'])],
         'truncation_factor': [Interval(Real, -1.0, 1.0, closed='both')],
         'deformation_factor': [Interval(Real, 0.0, 1.0, closed='both')],
@@ -317,9 +317,6 @@ class GeometricSMOTE(BaseOverSampler):
 
     def _validate_estimators(self: Self, X: Array) -> Self:
         """Validate nearest neighbors estimators."""
-
-        # Check random state
-        self.random_state_ = check_random_state(self.random_state)
 
         # Number of jobs
         n_jobs = None
@@ -500,20 +497,10 @@ class GeometricSMOTE(BaseOverSampler):
         X_init: FeatureArray,
         X: FeatureArray,
         y: Array,
-        pos_class_label: str | int,
+        pos_class_label: object,
         n_samples: int,
-    ) -> tuple[Array, Array, list[Array], IntArray, FloatArray]:
-        """A support function that returns artificials samples, their neighbors, parents, and parent distances."""
-
-        # Return zero new samples
-        if n_samples == 0:
-            return (
-                np.array([], dtype=X.dtype).reshape(0, X.shape[1]),
-                np.array([], dtype=y.dtype),
-                [],
-                np.empty((0, 2), dtype=np.intp),
-                np.empty((0, 2)),
-            )
+    ) -> tuple[Array, list[Array], IntArray, FloatArray]:
+        """Return encoded samples of the class, their neighbors, parents, and parent distances."""
 
         # Select positive class samples
         pos_indices = np.flatnonzero(y == pos_class_label)
@@ -549,17 +536,13 @@ class GeometricSMOTE(BaseOverSampler):
             parents[ind] = pos_indices[row], surface_index
             parent_distances[ind] = norm(X_new[ind] - center), norm(X_new[ind] - surface_point)
 
-        # Create new samples for target variable
-        y_new = np.array([pos_class_label] * n_samples)
-
-        return X_new, y_new, all_neighbors, parents, parent_distances
+        return X_new, all_neighbors, parents, parent_distances
 
     def _populate_categorical_features(
         self: Self,
         X_new: Array,
-        y_new: Array,
         all_neighbors: list[Array],
-    ) -> tuple[Array, Array]:
+    ) -> Array:
         """A support function that populates categorical features."""
         categories_size = (
             [self.continuous_features_.size] + [cat.size for cat in self.categorical_encoder_.categories_]
@@ -573,13 +556,13 @@ class GeometricSMOTE(BaseOverSampler):
                 categories_size,
                 self.random_state_,
             )
-        return X_new, y_new
+        return X_new
 
     def _encode_categorical(
         self: Self,
         X: FeatureArray,
         y: Array,
-        class_label: str | int | None = None,
+        class_label: object = None,
     ) -> FeatureArray:
         """Encode categorical features, scaled by the median standard deviation of the class when one is given."""
 
@@ -606,67 +589,40 @@ class GeometricSMOTE(BaseOverSampler):
             return sparse.hstack([X_continuous, X_ohe_categorical], format='csr')
         return np.hstack([X_continuous, X_ohe_categorical.toarray()])
 
-    def _decode_categorical(self: Self, X_init: FeatureArray, X_resampled: FeatureArray) -> FeatureArray:
-        """Reverses the encoding of the categorical features."""
+    def _decode_categorical(self: Self, X: FeatureArray, X_new: Array) -> Array:
+        """Return the encoded samples on the features and the data type of the data."""
 
         if not self.categorical_features_.size:
-            return X_resampled.astype(X_init.dtype)
+            return X_new.astype(X.dtype)
 
-        indices_reordered = np.argsort(
-            np.hstack((self.continuous_features_, self.categorical_features_)),
-        )
-        X_categorical = self.categorical_encoder_.inverse_transform(X_resampled[:, self.continuous_features_.size :])
-        X_continuous = X_resampled[:, : self.continuous_features_.size]
-        if sparse.issparse(X_resampled):
-            X_decoded = sparse.hstack([X_continuous, sparse.csr_array(X_categorical)], format='csr')
-        else:
-            X_decoded = np.hstack((X_continuous, X_categorical))
-        return X_decoded[:, indices_reordered].astype(X_init.dtype)
+        n_continuous = self.continuous_features_.size
+        X_categorical = self.categorical_encoder_.inverse_transform(X_new[:, n_continuous:])
+        X_decoded = np.hstack((X_new[:, :n_continuous], X_categorical))
+        order = np.argsort(np.hstack((self.continuous_features_, self.categorical_features_)))
+        return X_decoded[:, order].astype(X.dtype)
 
-    def _fit_resample(
+    def _start(self: Self, X: FeatureArray) -> None:
+        """Validate the features and the estimators, and reset the parents of the synthetic samples."""
+        self._validate_categorical_features()._validate_estimators(X)
+        self.median_std_: dict[object, float] = {}
+        self.parents_ = np.empty((0, 2), dtype=np.intp)
+        self.parent_distances_ = np.empty((0, 2))
+
+    def _generate_class(
         self: Self,
         X: FeatureArray,
         y: Array,
-    ) -> tuple[FeatureArray, Array]:
-        # Validation
-        self._validate_categorical_features()._validate_estimators(X)
+        class_label: object,
+        n_samples: int,
+    ) -> FeatureArray:
+        """Return samples of the geometric regions of the class, and record their parents."""
 
-        # Preprocess categorical data
-        X_init = X.copy()
-        self.median_std_: dict[str | int, float] = {}
-        X = self._encode_categorical(X, y)
+        # Apply G-SMOTE mechanism
+        X_encoded = self._encode_categorical(X, y, class_label)
+        X_new, all_neighbors, parents, distances = self._make_geometric_samples(X, X_encoded, y, class_label, n_samples)
+        self.parents_ = np.vstack([self.parents_, parents])
+        self.parent_distances_ = np.vstack([self.parent_distances_, distances])
 
-        # Resample
-        X_new, y_new = [], []
-        all_parents: list[IntArray] = [np.empty((0, 2), dtype=np.intp)]
-        all_parent_distances: list[FloatArray] = [np.empty((0, 2))]
-        for class_label, n_samples in self.sampling_strategy_.items():
-            # Apply G-SMOTE mechanism
-            X_class, y_class, all_neighbors, parents, parent_distances = self._make_geometric_samples(
-                X_init,
-                self._encode_categorical(X_init, y, class_label),
-                y,
-                class_label,
-                n_samples,
-            )
-
-            # Apply SMOTE-NC mechanism
-            X_class, y_class = self._populate_categorical_features(X_class, y_class, all_neighbors)
-            X_new.append(X_class)
-            y_new.append(y_class)
-            all_parents.append(parents)
-            all_parent_distances.append(parent_distances)
-        X_resampled, y_resampled = stack_samples(X, X_new), np.hstack([y, *y_new])
-
-        # Record the parents of the synthetic samples
-        self.parents_ = np.vstack(all_parents)
-        self.parent_distances_ = np.vstack(all_parent_distances)
-
-        # Reverse the encoding of the categorical features
-        X_resampled = self._decode_categorical(X_init, X_resampled)
-
-        # Return the sparse type and format of the input
-        if sparse.issparse(X_init):
-            X_resampled = type(X_init)(X_resampled)
-
-        return X_resampled, y_resampled
+        # Apply SMOTE-NC mechanism
+        X_new = self._populate_categorical_features(X_new, all_neighbors)
+        return self._decode_categorical(X, X_new)

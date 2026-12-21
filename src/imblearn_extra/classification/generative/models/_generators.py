@@ -18,7 +18,7 @@ from sklearn.utils.validation import check_is_fitted
 
 from ...._types import Array, FeatureLike, FloatArray, IntArray, RandomStateLike, TargetLike
 from ....utils import SEED_BOUND
-from ._base import BaseGenerator
+from .._base import BaseGenerator
 
 MIN_BATCH_SIZE = 16
 BATCH_FRACTION = 20

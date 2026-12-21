@@ -99,6 +99,11 @@ class InterpolationPromptDecoder(LLMMixin, BaseEstimator):
         'a fairly good movie'
     """
 
+    _parameter_constraints: ClassVar[dict[str, list[object]]] = {
+        **LLMMixin._parameter_constraints,
+        'template': [str, None],
+    }
+
     def __init__(
         self: Self,
         llm: LLMCallable,

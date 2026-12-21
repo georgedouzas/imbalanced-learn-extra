@@ -6,24 +6,43 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/)
 and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.html).
 
 <!-- insertion marker -->
+## [0.8.0](https://github.com/georgedouzas/imbalanced-learn-extra/releases/tag/0.8.0) - 2026-12-21
+
+<small>[Compare with 0.7.0](https://github.com/georgedouzas/imbalanced-learn-extra/compare/0.7.0...0.8.0)</small>
+
+### Docs
+
+- archive base-for-every-module and sync its specs ([cbd3ce7](https://github.com/georgedouzas/imbalanced-learn-extra/commit/cbd3ce7176a188e12d8c63e964728f4368ca7295) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+- shorten the docstring of the types module ([169659e](https://github.com/georgedouzas/imbalanced-learn-extra/commit/169659eabb5fc2f9ef6b718dc238c5995551b573) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+### Code Refactoring
+
+- give every module a base class from its _base module ([554516c](https://github.com/georgedouzas/imbalanced-learn-extra/commit/554516c4a02e7fef471fa7f75a9060e87c38a3f5) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+- name the shared types by their kind ([d58ed37](https://github.com/georgedouzas/imbalanced-learn-extra/commit/d58ed37de1f400ca60449dd41bf458f3c7c2c0dc) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+- declare the protocol methods with their signatures ([07b988a](https://github.com/georgedouzas/imbalanced-learn-extra/commit/07b988a8dd95135dfe0f26a22058f224ee938084) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
 ## [0.7.0](https://github.com/georgedouzas/imbalanced-learn-extra/releases/tag/0.7.0) - 2026-12-17
 
 <small>[Compare with 0.6.0](https://github.com/georgedouzas/imbalanced-learn-extra/compare/0.6.0...0.7.0)</small>
 
 ### Bug Fixes
 
-- keep every neighbor of a NearestNeighbors object in small clusters ([7695fff](https://github.com/georgedouzas/imbalanced-learn-extra/commit/7695fff957e6b775d93ff4f5f505b4dd4d65b1e3) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+- keep every neighbor of a NearestNeighbors object in small clusters ([b362d01](https://github.com/georgedouzas/imbalanced-learn-extra/commit/b362d01fb01589c956846274a2bac12c173cbfa2) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 ### Docs
 
-- archive group-by-method and sync its specs ([117d149](https://github.com/georgedouzas/imbalanced-learn-extra/commit/117d149f72972b8111df7dcf9749436c02171a3a) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
-- archive refactor-to-base-classes and sync its specs ([4f0b705](https://github.com/georgedouzas/imbalanced-learn-extra/commit/4f0b70578ef6865ce2397fcce739b205079d23ae) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
-- keep the pipeline oversampler in the refactor plan ([ab48811](https://github.com/georgedouzas/imbalanced-learn-extra/commit/ab48811aac751e871af793a2ea401975927ddba7) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
-- plan the refactor to shared base classes ([f4d9814](https://github.com/georgedouzas/imbalanced-learn-extra/commit/f4d98143f2a78f1477cb8ba7ee9887566213dace) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+- archive group-by-method and sync its specs ([b854d29](https://github.com/georgedouzas/imbalanced-learn-extra/commit/b854d2954a3adc258cd909746f703197a6a10260) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+- archive refactor-to-base-classes and sync its specs ([0a43d54](https://github.com/georgedouzas/imbalanced-learn-extra/commit/0a43d54690e1136f7624c90621624c4d9f465cef) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+- keep the pipeline oversampler in the refactor plan ([43e0761](https://github.com/georgedouzas/imbalanced-learn-extra/commit/43e07611d8f0a89411abbda215ae706f9e53d056) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+- plan the refactor to shared base classes ([e32f8fe](https://github.com/georgedouzas/imbalanced-learn-extra/commit/e32f8feae86b60a781a48991fd097bdea0b91235) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 ### Code Refactoring
 
-- move base classes to _base modules and merge needless modules ([af0b1a6](https://github.com/georgedouzas/imbalanced-learn-extra/commit/af0b1a6a3cbf781ba23c6a43c5d3663bb7744b96) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+- move base classes to _base modules and merge needless modules ([4490648](https://github.com/georgedouzas/imbalanced-learn-extra/commit/44906484bf12e6a42426097aa2e4010fda0e7bc3) by georgedouzas). Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+### Chore
+
+- Release 0.7.0 ([df699ce](https://github.com/georgedouzas/imbalanced-learn-extra/commit/df699ce941fe15113db84a3bbb198621217e6cec) by georgedouzas).
 
 ## [0.6.0](https://github.com/georgedouzas/imbalanced-learn-extra/releases/tag/0.6.0) - 2026-12-15
 

@@ -1,4 +1,4 @@
-"""Generate samples inside the simplices of the clique complex of a class."""
+"""Generate the samples of each class to oversample, and those inside the simplices of its clique complex."""
 
 # Author: Georgios Douzas <gdouzas@icloud.com>
 # License: MIT
@@ -147,12 +147,15 @@ def _sample_simplices(
     return (points.tocsr() if sparse.issparse(points) else np.asarray(points)), drawn
 
 
-class BaseSimplicialSMOTE(BaseOverSampler, metaclass=ABCMeta):
-    """Generate samples inside the maximal simplices of the clique complex of each class to oversample."""
+class BaseSMOTE(BaseOverSampler, metaclass=ABCMeta):
+    """Generate the samples of each class to oversample and append them to the data.
+
+    A subclass implements `_generate_class`, and overrides `_start` to validate its parameters and to reset the fitted
+    attributes that it fills per class.
+    """
 
     _parameter_constraints: ClassVar[dict[str, list[object]]] = {
         **BaseOverSampler._parameter_constraints,
-        'max_dim': [Interval(Integral, 1, None, closed='left')],
         'random_state': ['random_state'],
     }
 
@@ -162,12 +165,49 @@ class BaseSimplicialSMOTE(BaseOverSampler, metaclass=ABCMeta):
         tags.input_tags.sparse = True
         return tags
 
+    def _start(self: Self, X: FeatureArray) -> None:  # optional hook
+        """Prepare the fitted attributes before the first class."""
+
+    @abstractmethod
+    def _generate_class(
+        self: Self,
+        X: FeatureArray,
+        y: Array,
+        class_label: object,
+        n_samples: int,
+    ) -> FeatureArray:
+        """Return new samples of a class, on the features and the data type of the data."""
+
+    def _fit_resample(self: Self, X: FeatureArray, y: Array) -> tuple[FeatureArray, Array]:
+        """Generate the samples of every class to oversample."""
+        self.random_state_ = check_random_state(self.random_state)
+        self._start(X)
+        X_new, y_new = [], []
+        for class_label, n_samples in self.sampling_strategy_.items():
+            if n_samples == 0:
+                continue
+            X_class_new = self._generate_class(X, y, class_label, n_samples)
+            X_new.append(X_class_new)
+            y_new.append(np.full(X_class_new.shape[0], class_label, dtype=y.dtype))
+        return stack_samples(X, X_new), np.hstack([y, *y_new])
+
+
+class BaseSimplicialSMOTE(BaseSMOTE):
+    """Generate samples inside the maximal simplices of the clique complex of each class to oversample."""
+
+    _parameter_constraints: ClassVar[dict[str, list[object]]] = {
+        **BaseSMOTE._parameter_constraints,
+        'max_dim': [Interval(Integral, 1, None, closed='left')],
+    }
+
     @abstractmethod
     def _graph_neighbors(self: Self) -> int | NearestNeighbors:
         """Return the number of neighbors, or the nearest neighbors estimator, of the minority graph."""
 
-    def _reset(self: Self) -> None:
-        """Reset the fitted attributes that the variant fills per class."""
+    def _start(self: Self, X: FeatureArray) -> None:
+        """Validate the nearest neighbors estimator and reset the simplices."""
+        self.nn_k_ = check_neighbors_object('k_neighbors', self._graph_neighbors(), additional_neighbor=1)
+        self.simplices_: dict[object, list[IntArray]] = {}
 
     def _select_simplices(
         self: Self,
@@ -180,25 +220,21 @@ class BaseSimplicialSMOTE(BaseOverSampler, metaclass=ABCMeta):
         """Return the simplices to draw from and their probabilities, `None` when equally likely."""
         return simplices, None
 
-    def _fit_resample(self: Self, X: FeatureArray, y: Array) -> tuple[FeatureArray, Array]:
-        """Generate the samples of every class to oversample inside the simplices of its clique complex."""
-        random_state = check_random_state(self.random_state)
-        self._reset()
-        self.nn_k_ = check_neighbors_object('k_neighbors', self._graph_neighbors(), additional_neighbor=1)
-        self.simplices_: dict[object, list[IntArray]] = {}
-        X_new, y_new = [], []
-        for class_label, n_samples in self.sampling_strategy_.items():
-            if n_samples == 0:
-                continue
-            class_indices = np.flatnonzero(y == class_label)
-            X_class = _safe_indexing(X, class_indices)
-            neighbors = self.nn_k_.fit(X_class).kneighbors(X_class, return_distance=False)[:, 1:]
-            simplices = _maximal_simplices(_neighbor_graph(neighbors), self.max_dim)
-            simplices, probabilities = self._select_simplices(X, y, class_label, class_indices, simplices)
-            self.simplices_[class_label] = [class_indices[list(simplex)] for simplex in simplices]
-            if not simplices:
-                continue
-            X_class_new, _ = _sample_simplices(X_class, simplices, n_samples, probabilities, random_state)
-            X_new.append(X_class_new.astype(X.dtype))
-            y_new.append(np.full(n_samples, class_label, dtype=y.dtype))
-        return stack_samples(X, X_new), np.hstack([y, *y_new])
+    def _generate_class(
+        self: Self,
+        X: FeatureArray,
+        y: Array,
+        class_label: object,
+        n_samples: int,
+    ) -> FeatureArray:
+        """Return samples inside the simplices of the clique complex of the class, none when it has no simplex."""
+        class_indices = np.flatnonzero(y == class_label)
+        X_class = _safe_indexing(X, class_indices)
+        neighbors = self.nn_k_.fit(X_class).kneighbors(X_class, return_distance=False)[:, 1:]
+        simplices = _maximal_simplices(_neighbor_graph(neighbors), self.max_dim)
+        simplices, probabilities = self._select_simplices(X, y, class_label, class_indices, simplices)
+        self.simplices_[class_label] = [class_indices[list(simplex)] for simplex in simplices]
+        if not simplices:
+            return X_class[:0]
+        X_new, _ = _sample_simplices(X_class, simplices, n_samples, probabilities, self.random_state_)
+        return X_new.astype(X.dtype)

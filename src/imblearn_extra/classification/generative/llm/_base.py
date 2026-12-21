@@ -161,18 +161,15 @@ def check_template(template: str, fields: Mapping[str, object]) -> None:
 class LLMMixin:
     """Call the LLM of an estimator within its budget of calls and through its cache.
 
-    A subclass has the parameters `llm`, `template`, `max_calls`, and `memory`, and calls `_start_calls` before the
-    first request.
+    A subclass has the parameters `llm`, `max_calls`, and `memory`, and calls `_start_calls` before the first request.
     """
 
     _parameter_constraints: ClassVar[dict[str, list[object]]] = {
         'llm': [callable],
-        'template': [str, None],
         'max_calls': [Interval(Integral, 1, None, closed='left'), None],
         'memory': [None, str, HasMethods(['cache'])],
     }
     llm: LLMCallable
-    template: str | None
     max_calls: int | None
     memory: str | Memory | None
     n_calls_: int
@@ -196,20 +193,22 @@ class LLMMixin:
 class PromptOptimizationMixin(LLMMixin):
     """Keep the best-scoring prompt template of an LLM generator and step its prompt optimizer from it.
 
-    A subclass has the parameters `prompt_optimizer` and `n_iterations`, keeps one record per scored prompt in
-    `history_`, and declares the fields of its template with an example of each. After each round with feedback, the
-    record of the prompt that wrote the round is scored by the recall of the class on held-out real data, the
-    best-scoring prompt so far becomes `prompt_`, and, while steps remain, a clone of the optimizer rewrites it into the
-    template of the next round. A rewritten template without exactly the declared fields is recorded with a score of
-    `None` and discarded.
+    A subclass has the parameters `template`, `prompt_optimizer`, and `n_iterations`, keeps one record per scored
+    prompt in `history_`, and declares the fields of its template with an example of each. After each round with
+    feedback, the record of the prompt that wrote the round is scored by the recall of the class on held-out real
+    data, the best-scoring prompt so far becomes `prompt_`, and, while steps remain, a clone of the optimizer rewrites
+    it into the template of the next round. A rewritten template without exactly the declared fields is recorded with
+    a score of `None` and discarded.
     """
 
     _template_fields: ClassVar[Mapping[str, object]]
     _parameter_constraints: ClassVar[dict[str, list[object]]] = {
         **LLMMixin._parameter_constraints,
+        'template': [str, None],
         'prompt_optimizer': [HasMethods(['step']), None],
         'n_iterations': [Interval(Integral, 0, None, closed='left')],
     }
+    template: str | None
     prompt_optimizer: PromptOptimizerProtocol | None
     prompt_optimizer_: PromptOptimizerProtocol | None
     n_iterations: int
@@ -242,7 +241,11 @@ class PromptOptimizationMixin(LLMMixin):
         if self.prompt_optimizer_ is None or not self._steps_remain():
             return
         self._n_steps += 1
-        candidate = self.prompt_optimizer_.step(self.prompt_, feedback)
+        try:
+            candidate = self.prompt_optimizer_.step(self.prompt_, feedback)
+        except CallBudgetExhaustedError:
+            self._n_steps = self.n_iterations
+            return
         try:
             check_template(candidate, self._template_fields)
         except InvalidTemplateError:

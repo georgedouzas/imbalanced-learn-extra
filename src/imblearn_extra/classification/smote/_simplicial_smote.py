@@ -173,8 +173,9 @@ class SimplicialBorderlineSMOTE(BaseSimplicialSMOTE):
         """Return the nearest neighbors of the minority graph."""
         return self.k_neighbors
 
-    def _reset(self: Self) -> None:
+    def _start(self: Self, X: FeatureArray) -> None:
         """Reset the samples in danger."""
+        super()._start(X)
         self.in_danger_: dict[object, IntArray] = {}
 
     def _select_simplices(
@@ -267,8 +268,9 @@ class SimplicialADASYN(BaseSimplicialSMOTE):
         """Return the nearest neighbors of the minority graph."""
         return self.n_neighbors
 
-    def _reset(self: Self) -> None:
+    def _start(self: Self, X: FeatureArray) -> None:
         """Reset the difficulties."""
+        super()._start(X)
         self.difficulty_: dict[object, FloatArray] = {}
 
     def _select_simplices(

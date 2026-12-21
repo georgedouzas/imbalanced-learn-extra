@@ -14,6 +14,7 @@ from sklearn.utils._param_validation import InvalidParameterError
 from sklearn.utils.estimator_checks import parametrize_with_checks
 
 from imblearn_extra import InvalidOutputError
+from imblearn_extra.classification.generative.llm import TextualGradientOptimizer
 from imblearn_extra.classification.generative.text import (
     BaseFilter,
     FidelityFilter,
@@ -449,6 +450,18 @@ def test_optimization_stops_after_its_steps():
     assert fitted.prompt_optimizer_.n_steps == N_ITERATIONS
     assert len(fitted.history_) == N_ROUNDS
     assert len(sampler.feedback_[0]) == N_ROUNDS
+
+
+def test_generation_goes_on_after_optimizer_budget():
+    """Test that an optimizer with its calls spent leaves the best prompt to write the remaining texts."""
+    optimizer = TextualGradientOptimizer(lambda prompt, n_samples: ['critique'], max_calls=1)
+    generator = PromptGenerator(LLM(word='bad'), batch_size=1, prompt_optimizer=optimizer, n_iterations=N_ITERATIONS)
+    sampler = TextOverSampler(generator, WordCounts(), filters=[], validation_size=VALIDATION_SIZE, random_state=0)
+    _, labels = sampler.fit_resample(TEXTS, LABELS)
+    fitted = sampler.generators_[0]
+    assert Counter(labels)[0] == Counter(labels)[1]
+    assert fitted.prompt_optimizer_.n_calls_ == 1
+    assert {record['prompt'] for record in fitted.history_} == {fitted.prompt_}
 
 
 def test_optimized_prompt_writes_the_next_round():

@@ -27,8 +27,8 @@ from ._base import (
 )
 from ._cluster import ClusterOverSampler
 from ._distribution import DensityDistributor
-from ._smote import SOMO, GeometricSOMO, KMeansSMOTE
-from ._som import SOM, generate_labels_mapping
+from ._kmeans_smote import KMeansSMOTE
+from ._somo import SOM, SOMO, GeometricSOMO, generate_labels_mapping
 
 __all__: list[str] = [
     'SOM',

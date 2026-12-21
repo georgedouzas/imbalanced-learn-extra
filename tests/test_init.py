@@ -1,7 +1,7 @@
 """Test the layout of the package."""
 
-import ast
 from importlib import import_module
+from inspect import isclass
 from pathlib import Path
 
 import pytest
@@ -26,17 +26,18 @@ REMOVED_PATHS = [
     'imblearn_extra.gsmote',
 ]
 PACKAGE = Path(imblearn_extra.__file__).parent
-GROUPS = [path.parent for path in PACKAGE.rglob('_base.py') if any(path.parent.glob('*/__init__.py'))]
+BASES = sorted(path.relative_to(PACKAGE.parent).as_posix() for path in PACKAGE.rglob('_base.py'))
 
 
-def imports_base(package, group):
-    """Return whether a module of the package imports the `_base` module of the group."""
-    for path in package.rglob('*.py'):
-        level = len(path.relative_to(group).parts)
-        for node in ast.walk(ast.parse(path.read_text(encoding='utf-8'))):
-            if isinstance(node, ast.ImportFrom) and node.module == '_base' and node.level == level:
-                return True
-    return False
+def load_classes(path):
+    """Return the classes that a module defines."""
+    name = '.'.join(path.relative_to(PACKAGE.parent).with_suffix('').parts)
+    return [value for value in vars(import_module(name)).values() if isclass(value) and value.__module__ == name]
+
+
+def inherits(paths, bases):
+    """Return whether a class of the modules inherits from one of the base classes."""
+    return any(issubclass(cls, tuple(bases)) for path in paths for cls in load_classes(path))
 
 
 @pytest.mark.parametrize('path', FAMILIES)
@@ -52,8 +53,12 @@ def test_removed_paths(path):
         import_module(path)
 
 
-def test_base_modules_used_by_every_package():
-    """Test that a base module beside subpackages is used by every one of them."""
-    packages = [(init.parent, group) for group in GROUPS for init in group.glob('*/__init__.py')]
-    assert packages
-    assert [str(package) for package, group in packages if not imports_base(package, group)] == []
+@pytest.mark.parametrize('base', BASES)
+def test_base_module_serves_every_module(base):
+    """Test that every module and every subpackage beside a base module inherits from one of its classes."""
+    path = PACKAGE.parent / base
+    bases = load_classes(path)
+    modules = [[module] for module in path.parent.glob('*.py') if module.name not in ('__init__.py', path.name)]
+    packages = [list(init.parent.rglob('_*.py')) for init in path.parent.glob('*/__init__.py')]
+    assert bases
+    assert [paths[0].as_posix() for paths in modules + packages if not inherits(paths, bases)] == []

@@ -1,8 +1,10 @@
 """Test the textual gradient optimizer."""
 
+import pytest
 from sklearn.base import clone
 
 from imblearn_extra.classification.generative.llm import TextualGradientOptimizer
+from imblearn_extra.errors import CallBudgetExhaustedError
 
 PROMPT = 'Write {n_samples} texts of {label}:\n{examples}'
 CRITIQUE = 'Ask for texts that mention symptoms.'
@@ -16,6 +18,7 @@ FEEDBACK = {
     'diversity': 0.4,
 }
 N_EXAMPLES = 3
+CALLS_PER_STEP = 2
 
 
 class RecordingLLM:
@@ -61,6 +64,25 @@ def test_examples_bounded():
     critique_prompt = llm.prompts[0]
     assert sum(line.startswith('- missed text') for line in critique_prompt.splitlines()) == N_EXAMPLES
     assert 'Recall of the class on held-out real examples: 0.25' in critique_prompt
+
+
+def test_call_budget():
+    """Test that a step beyond the largest number of calls fails without calling the LLM."""
+    llm = RecordingLLM()
+    optimizer = TextualGradientOptimizer(llm, max_calls=CALLS_PER_STEP)
+    optimizer.step(PROMPT, FEEDBACK)
+    with pytest.raises(CallBudgetExhaustedError, match='max_calls'):
+        optimizer.step(PROMPT, FEEDBACK)
+    assert optimizer.n_calls_ == len(llm.prompts) == CALLS_PER_STEP
+
+
+def test_cached_responses(tmp_path):
+    """Test that a second optimizer with the same cache rewrites the prompt without calling the LLM."""
+    TextualGradientOptimizer(RecordingLLM(), memory=str(tmp_path)).step(PROMPT, FEEDBACK)
+    llm = RecordingLLM()
+    optimizer = TextualGradientOptimizer(llm, memory=str(tmp_path))
+    assert optimizer.step(PROMPT, FEEDBACK) == NEW_PROMPT
+    assert optimizer.n_calls_ == len(llm.prompts) == 0
 
 
 def test_clone():

@@ -34,10 +34,8 @@ The import paths of 0.3.0 under `imblearn_extra.clover` and `imblearn_extra.gsmo
 ### Requirement: Shared modules serve every package beside them
 
 Modules shared by more than one task, such as the type aliases, SHALL be private modules at the top level of the
-package, and no `core` subpackage SHALL exist. A task subpackage SHALL NOT import another task. A package that holds
-subpackages SHALL have a `_base` module only when every one of its subpackages uses it. A base that only some of them
-use SHALL live in the one it belongs to. A family subpackage SHALL import a sibling family only through its public
-surface and without a cycle.
+package, and no `core` subpackage SHALL exist. A task subpackage SHALL NOT import another task. A family subpackage
+SHALL import a sibling family only through its public surface and without a cycle.
 
 #### Scenario: Base of a group
 
@@ -55,3 +53,15 @@ surface and without a cycle.
 - **WHEN** a user runs
   `from imblearn_extra.classification.generative.llm import LLMTabularOverSampler, TextualGradientOptimizer, ask_llm`
 - **THEN** the import succeeds, and `from imblearn_extra.utils import ask_llm` raises an `ImportError`
+
+### Requirement: Base modules serve every module beside them
+
+Every base class SHALL live in a `_base` module, which SHALL hold as few base classes as the shared logic allows. Every
+module beside a `_base` module SHALL define a class that inherits from one of its classes, and every subpackage beside
+it SHALL hold such a module.
+
+#### Scenario: Every module beside a base inherits from it
+
+- **WHEN** the classes of the modules beside each `_base` module, and of the subpackages beside it, are listed
+- **THEN** every module and every subpackage holds a class that inherits from a class of that `_base` module, and
+  `GeometricSMOTE` and `SimplicialSMOTE` share `BaseSMOTE`
